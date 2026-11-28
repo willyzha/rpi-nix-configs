@@ -78,8 +78,7 @@ podroid_ssh "
     /mnt/persist/nix/var/nix/db \
     /mnt/persist/nixos/persist/secrets \
     /mnt/persist/nixos/persist/etc/ssh \
-    /mnt/persist/nixos/var/lib/tailscale \
-    /mnt/persist/docker
+    /mnt/persist/nixos/var/lib/tailscale
   chmod 700 /mnt/persist/nixos/persist/secrets
 
   TMPD=\$(mktemp -d)
@@ -87,7 +86,7 @@ podroid_ssh "
     \"\$TMPD/nix\" \"\$TMPD/etc\" \"\$TMPD/run\" \"\$TMPD/tmp\" \
     \"\$TMPD/proc\" \"\$TMPD/sys\" \"\$TMPD/dev\" \
     \"\$TMPD/var/lib/tailscale\" \"\$TMPD/persist\" \
-    \"\$TMPD/mnt/persist/docker\" \"\$TMPD/root\" \"\$TMPD/home\"
+    \"\$TMPD/root\" \"\$TMPD/home\"
   chmod 1777 \"\$TMPD/tmp\"
   chmod 0700 \"\$TMPD/root\"
   tar -cf - -C \"\$TMPD\" . | docker import --change 'ENTRYPOINT [\"/nix/var/nix/profiles/system/init\"]' - nixos-podroid-base:latest >/dev/null
@@ -163,7 +162,6 @@ start() {
             -v /mnt/persist/nix:/nix \
             -v /mnt/persist/nixos/persist:/persist \
             -v /mnt/persist/nixos/var/lib/tailscale:/var/lib/tailscale \
-            -v /mnt/persist/docker:/mnt/persist/docker \
             -v /var/run/docker.sock:/mnt/docker.sock \
             nixos-podroid-base:latest
     fi

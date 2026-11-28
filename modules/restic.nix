@@ -4,6 +4,7 @@ let
   hostName = config.networking.hostName;
   calendarTime =
     if hostName == "kir-pi-secondary" then "04:30"
+    else if hostName == "kir-s26-ultra" then "04:00"
     else "03:00";
 
   postBackupScript = pkgs.writeShellScript "restic-post-backup" ''
@@ -23,10 +24,10 @@ in
     repository = lib.mkDefault "rclone:dropbox:backups/${hostName}";
     rcloneConfigFile = "/persist/secrets/rclone.conf";
     passwordFile = "/persist/secrets/restic-password";
-    paths = [
+    paths = lib.mkDefault [
       "/persist"
     ];
-    exclude = [
+    exclude = lib.mkDefault [
       "/persist/var/lib/docker"
       "/persist/var/cache"
       "/persist/var/lib/AdGuardHome/data/querylog.json*"

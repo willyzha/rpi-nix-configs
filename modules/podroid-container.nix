@@ -15,11 +15,9 @@
   zramSwap.enable = lib.mkForce false;
   services.avahi.enable = lib.mkForce false;
 
-  # Disable DHCP and Restic/MQTT services not yet configured inside the container
+  # Disable DHCP inside the container (Podroid manages eth0 DHCP)
   networking.useDHCP = lib.mkForce false;
   networking.interfaces.eth0.useDHCP = lib.mkForce false;
-  systemd.timers."restic-backups-persist".enable = lib.mkDefault false;
-  systemd.services.rpi-mqtt-monitor.enable = lib.mkDefault false;
 
   # Prevent privileged container from applying bare-metal panic/ARP/VM sysctls to Podroid's host kernel
   systemd.services.systemd-sysctl.enable = lib.mkForce false;
@@ -66,8 +64,9 @@
   ];
 
   # Ensure persistent directories exist on first boot / activation
+  # Note: /persist maps to /mnt/persist/nixos/persist on Podroid's Alpine host.
   system.activationScripts.initPodroidPersist = lib.stringAfter [ "var" ] ''
-    mkdir -p /persist/secrets /persist/etc/ssh /mnt/persist/docker
+    mkdir -p /persist/secrets /persist/etc/ssh /persist/docker/cleanuparr
     chmod 700 /persist/secrets
   '';
 }

@@ -393,6 +393,11 @@ EOF
       [[ "$ts" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2} ]]
     }
 
+    is_clock_synced() {
+      [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = "yes" ] ||
+        { [ -f /.dockerenv ] && [ "$(date +%s)" -gt 1704067200 ]; }
+    }
+
     # Initial sample
     read -r prev_idle prev_total <<< "$(get_cpu_ticks)"
 
@@ -404,7 +409,7 @@ EOF
     while true; do
       # Force immediate update check on power-up / boot once NTP is synchronized
       if [ "$FETCHED_UPDATE" -eq 0 ]; then
-        if [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = "yes" ]; then
+        if is_clock_synced; then
           if command -v rpi-check-update >/dev/null 2>&1; then
             echo "==> NTP synchronized. Performing initial startup update check..."
             if rpi-check-update --json >/dev/null 2>&1; then
@@ -422,7 +427,7 @@ EOF
           current_last=$(head -n 1 /persist/var/cache/restic/last_success 2>/dev/null | tr -d '\r\n')
         fi
         if ! is_valid_iso_timestamp "$current_last"; then
-          if [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = "yes" ]; then
+          if is_clock_synced; then
             if command -v restic-persist >/dev/null 2>&1; then
               echo "==> Fetching last successful backup timestamp from remote repository..."
               raw_time=$(restic-persist snapshots --latest 1 --json 2>/dev/null | ${pkgs.jq}/bin/jq -r 'sort_by(.time) | last | .time // empty' 2>/dev/null || true)
@@ -487,7 +492,7 @@ EOF
 
       # Boot timestamp (ISO 8601 UTC)
       UPTIME_SEC=$(awk '{print int($1)}' /proc/uptime)
-      if [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = "yes" ]; then
+      if is_clock_synced; then
         LAST_BOOT=$(date -u -d "@$(( $(date +%s) - UPTIME_SEC ))" +'%Y-%m-%dT%H:%M:%SZ')
       else
         LAST_BOOT="null"

@@ -50,8 +50,10 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
 - **Native Services**:
   - [**Tailscale**](https://tailscale.com/): Mesh VPN running in Podroid's host network namespace (`--accept-dns=false`).
   - [**OpenSSH**](https://www.openssh.com/): Dedicated key-only NixOS SSH daemon on port `2222` (forwarded via `podroid-forward`), leaving Podroid's Dropbear on port `9922` intact as a rescue shell.
-- **Docker Offload Passthrough**:
-  - NixOS `virtualisation.oci-containers.containers.*` declarations manage containers directly against Podroid's host Docker daemon (`/mnt/docker.sock` -> `/run/docker.sock`) with persistent data under `/mnt/persist/docker/`.
+  - [**MQTT Telemetry Monitor**](docs/monitoring.md): Lightweight native Home Assistant telemetry reporter (`rpi-mqtt-monitor`) publishing CPU, memory, uptime, backup status, and service health.
+  - [**Restic Backup**](https://restic.net/): Automated daily snapshot backup of `/persist` (including `/persist/docker` container appdata) and `/var/lib/tailscale` to Dropbox via Rclone backend (`04:00` daily timer).
+- **Docker Containers** (via Podroid host Docker passthrough `/mnt/docker.sock` -> `/run/docker.sock`):
+  - [**Cleanuparr**](https://github.com/Cleanuparr/Cleanuparr): Automated stalled/failed download cleaner for qBittorrent/Sonarr/Radarr (Port `11011`).
 
 ---
 
@@ -391,7 +393,7 @@ From your workstation (in this repository), run the one-time bootstrap script ag
 ```
 
 This script builds the `kir-s26-ultra` closure in Docker, streams `/nix/store` onto Podroid's persistent disk, and sets up:
-- **Persistent storage**: `/mnt/persist/nix` (Nix store & profiles), `/mnt/persist/nixos/persist` (`/persist` secrets & SSH host keys), `/mnt/persist/nixos/var/lib/tailscale`, and `/mnt/persist/docker` (container data).
+- **Persistent storage**: `/mnt/persist/nix` (Nix store & profiles), `/mnt/persist/nixos/persist` (`/persist` secrets, SSH host keys, and `/persist/docker` container appdata), and `/mnt/persist/nixos/var/lib/tailscale`.
 - **Boot persistence**: `/etc/init.d/nixos-podroid` added to Podroid's `default` OpenRC runlevel to start `nixos-system` automatically on VM boot and forward SSH port `2222`.
 - **Key-only NixOS SSH**: OpenSSH on port `2222` pre-populated with your authorized SSH public keys from [`modules/common.nix`](modules/common.nix) (leaving Podroid Dropbear on port `9922` untouched as a rescue shell).
 
