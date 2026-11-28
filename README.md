@@ -176,8 +176,6 @@ If you have cloned this repository, use the convenient wrapper script:
 ssh -p 2222 root@192.168.1.122 "tailscale up --accept-dns=false"
 ```
 
-> Offload Docker services from Unraid by adding entries under `virtualisation.oci-containers.containers` in [`hosts/kir-s26-ultra/default.nix`](hosts/kir-s26-ultra/default.nix) (store persistent app data under `/mnt/persist/docker/<service>` and add any host ports to `/mnt/persist/nixos/podroid-forwards.conf`).
-
 </details>
 
 ### Method 2: Zero-Repo Deployment
@@ -417,32 +415,6 @@ After editing Nix configurations, build and live-activate updates over NixOS SSH
 ```bash
 ./docker-rebuild.sh kir-s26-ultra
 ```
-
-### 5. Adding & Configuring Containers
-[`modules/podroid-container.nix`](modules/podroid-container.nix) binds Podroid's host Docker socket at `/mnt/docker.sock` (symlinked into `/run/docker.sock`), so NixOS `virtualisation.oci-containers.containers.*` manages sibling containers natively on Podroid's Docker daemon without Docker-in-Docker overhead.
-
-1. **Declare the container** in [`hosts/kir-s26-ultra/default.nix`](hosts/kir-s26-ultra/default.nix), storing appdata under `/mnt/persist/docker/<app>` and secrets under `/persist/secrets/<app>.env`:
-   ```nix
-   virtualisation.oci-containers.containers = {
-     example-app = {
-       image = "ghcr.io/example/app:latest";
-       autoStart = true;
-       ports = [ "8080:8080" ];
-       environmentFiles = [ "/persist/secrets/example-app.env" ];
-       volumes = [ "/mnt/persist/docker/example-app:/data" ];
-       extraOptions = [ "--restart=unless-stopped" ];
-     };
-   };
-   ```
-2. **Expose LAN ports (non-privileged `>= 1024`)**: Podroid cannot forward privileged ports `< 1024` on unrooted Android. For ports `>= 1024` that need to be reachable on `192.168.1.122:<port>` across VM reboots, add one entry per line (`<hostPort> <guestPort> <tcp|udp>`) on the Podroid host (`port 9922`):
-   ```bash
-   ssh -p 9922 root@192.168.1.122 "echo '8080 8080 tcp' >> /mnt/persist/nixos/podroid-forwards.conf && /usr/local/bin/podroid-forward add 8080 8080 tcp"
-   ```
-   *(Services accessed over Tailscale can connect directly to the `kir-s26-ultra` Tailscale IP without `podroid-forward`.)*
-3. **Apply the change**:
-   ```bash
-   ./docker-rebuild.sh kir-s26-ultra
-   ```
 
 ---
 

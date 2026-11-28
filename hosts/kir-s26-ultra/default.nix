@@ -18,18 +18,8 @@
   };
 
   # ---------------------------------------------------------------------------
-  # Docker Containers (Offloaded from Unraid via Podroid host Docker socket)
+  # Docker Containers (Managed declaratively via Podroid host Docker socket)
   # ---------------------------------------------------------------------------
-  # Example container declaration using Podroid's host Docker daemon:
-  #   virtualisation.oci-containers.containers = {
-  #     example-app = {
-  #       image = "ghcr.io/example/app:latest";
-  #       autoStart = true;
-  #       ports = [ "8080:8080" ];
-  #       volumes = [ "/mnt/persist/docker/example-app:/data" ];
-  #       extraOptions = [ "--restart=unless-stopped" ];
-  #     };
-  #   };
   virtualisation.oci-containers.containers = { };
 
   system.stateVersion = "24.05";
