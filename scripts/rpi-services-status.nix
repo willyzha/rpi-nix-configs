@@ -4,8 +4,8 @@ pkgs.writeShellScriptBin "rpi-services-status" ''
   #!/usr/bin/env bash
   set -euo pipefail
 
-  # Base core services present on all nodes
-  SERVICES=("docker" "rpi-mqtt-monitor")
+  # Dynamically discovered cluster services
+  SERVICES=()
 
   # Discover all enabled Docker container services (docker-*.service)
   while IFS= read -r svc; do
@@ -14,9 +14,12 @@ pkgs.writeShellScriptBin "rpi-services-status" ''
 
   # Discover enabled native cluster daemons
   CANDIDATES=(
+    "docker"
+    "rpi-mqtt-monitor"
     "keepalived"
     "adguardhome"
     "tailscaled"
+    "sshd"
     "upsd"
     "mosquitto"
     "espresense-tracker"

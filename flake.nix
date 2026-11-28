@@ -53,11 +53,25 @@
           ];
         };
 
+        # Samsung Galaxy S26 Ultra (Podroid NixOS System Container - 192.168.1.122:2222)
+        kir-s26-ultra = nixpkgs.lib.nixosSystem {
+          inherit system;
+          modules = [
+            { nixpkgs.overlays = [ tailscaleOverlay ]; }
+            ./hosts/kir-s26-ultra/default.nix
+            ({ ... }: {
+              system.configurationRevision = self.rev or self.dirtyRev or null;
+            })
+          ];
+        };
+
         # Legacy aliases for seamless backwards-compatible deployments
         pi-primary = self.nixosConfigurations.kir-pi-primary;
         pi-secondary = self.nixosConfigurations.kir-pi-secondary;
         ott-pi = self.nixosConfigurations.ott-pi-primary;
         pi-remote = self.nixosConfigurations.ott-pi-primary;
+        s26-ultra = self.nixosConfigurations.kir-s26-ultra;
+        podroid = self.nixosConfigurations.kir-s26-ultra;
       };
 
       # Direct image package shortcuts for easy building

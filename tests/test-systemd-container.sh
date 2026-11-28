@@ -18,7 +18,7 @@ YELLOW=$'\033[1;33m'
 RED=$'\033[0;31m'
 NC=$'\033[0m'
 
-TARGET_HOSTS=("ott-pi-primary" "kir-pi-primary" "kir-pi-secondary")
+TARGET_HOSTS=("ott-pi-primary" "kir-pi-primary" "kir-pi-secondary" "kir-s26-ultra")
 if [ "$#" -gt 0 ]; then
   TARGET_HOSTS=("$@")
 fi
@@ -193,7 +193,7 @@ for host in "${TARGET_HOSTS[@]}"; do
   toplevel="${TOPLEVELS[$host]}"
   echo -e "  Inspecting unit definitions for ${BOLD}${host}${NC}..."
   
-  COMMON_UNITS=("adguardhome.service" "tailscaled.service" "rpi-mqtt-monitor.service" "init-persist.service")
+  COMMON_UNITS=("tailscaled.service")
   for u in "${COMMON_UNITS[@]}"; do
     if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
       echo -e "    ${RED}ERROR: Unit '${u}' not found in ${host} systemd configuration!${NC}" >&2
@@ -201,8 +201,27 @@ for host in "${TARGET_HOSTS[@]}"; do
     fi
   done
 
+  if [[ "$host" != "kir-s26-ultra" && "$host" != "s26-ultra" && "$host" != "podroid" ]]; then
+    PI_UNITS=("adguardhome.service" "rpi-mqtt-monitor.service" "init-persist.service")
+    for u in "${PI_UNITS[@]}"; do
+      if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
+        echo -e "    ${RED}ERROR: Pi unit '${u}' not found in ${host} systemd configuration!${NC}" >&2
+        exit 1
+      fi
+    done
+  fi
+
   # Check host-specific units
   case "$host" in
+    kir-s26-ultra|s26-ultra|podroid)
+      S26_UNITS=("tailscaled.service" "sshd.service")
+      for u in "${S26_UNITS[@]}"; do
+        if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
+          echo -e "    ${RED}ERROR: Podroid unit '${u}' not found in ${host} systemd configuration!${NC}" >&2
+          exit 1
+        fi
+      done
+      ;;
     ott-pi-primary|ott-pi|pi-remote)
       OTT_UNITS=("wg-quick-wg0.service" "mosquitto.service" "docker-matter-hub.service" "docker-wyze-bridge.service")
       for u in "${OTT_UNITS[@]}"; do

@@ -108,6 +108,11 @@ fi
 
 TARGET_IP="${TARGET_IP:-}"
 TARGET_HOST="${TARGET_HOST:-}"
+TARGET_PORT="${TARGET_PORT:-}"
+ACTION_EXPLICIT=false
+if [ -n "${ACTION:-}" ]; then
+  ACTION_EXPLICIT=true
+fi
 ACTION="${ACTION:-$DEFAULT_ACTION}"
 TARGET_USER="${TARGET_USER:-$DEFAULT_USER}"
 SSH_KEY="${SSH_KEY:-$DEFAULT_KEY}"
@@ -121,10 +126,12 @@ if [ -n "$RAW_ARG1" ]; then
     TARGET_HOST=""
     if [ -n "$RAW_ARG2" ]; then
       ACTION="$RAW_ARG2"
+      ACTION_EXPLICIT=true
     fi
   elif is_action "$RAW_ARG1"; then
     # e.g.: ./docker-rebuild.sh build-only [TARGET]
     ACTION="$RAW_ARG1"
+    ACTION_EXPLICIT=true
     if [ -n "$RAW_ARG2" ]; then
       if is_ip_or_address "$RAW_ARG2"; then
         TARGET_IP="$RAW_ARG2"
@@ -139,6 +146,7 @@ if [ -n "$RAW_ARG1" ]; then
     if [ -n "$RAW_ARG2" ]; then
       if is_action "$RAW_ARG2"; then
         ACTION="$RAW_ARG2"
+        ACTION_EXPLICIT=true
         if [ -n "$RAW_ARG3" ]; then
           TARGET_IP="$RAW_ARG3"
         fi
@@ -146,6 +154,7 @@ if [ -n "$RAW_ARG1" ]; then
         TARGET_IP="$RAW_ARG2"
         if [ -n "$RAW_ARG3" ] && is_action "$RAW_ARG3"; then
           ACTION="$RAW_ARG3"
+          ACTION_EXPLICIT=true
         fi
       fi
     fi
@@ -176,7 +185,15 @@ if [ -S "/ssh-agent" ]; then
   export SSH_AUTH_SOCK="/ssh-agent"
 fi
 
-SSH_OPTS="-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/tmp/known_hosts -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=10 -o TCPKeepAlive=yes"
+if [ -z "$TARGET_PORT" ]; then
+  if [[ "$TARGET_IP" == "192.168.1.122" || "$TARGET_HOST" =~ ^(kir-s26-ultra|s26-ultra|podroid)$ ]]; then
+    TARGET_PORT="2222"
+  else
+    TARGET_PORT="22"
+  fi
+fi
+
+SSH_OPTS="-p ${TARGET_PORT} -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/tmp/known_hosts -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=10 -o TCPKeepAlive=yes"
 
 KEY_OPTS=""
 FOUND_KEYS=()
@@ -231,7 +248,7 @@ if [[ "$ACTION" != "build-only" && "$ACTION" != "build" && "$ACTION" != "image" 
   echo -e "${BLUE}${BOLD}================================================================${NC}"
   echo -e "${BLUE}${BOLD}   Raspberry Pi NixOS Host Builder & Deployer (Docker)           ${NC}"
   echo -e "${BLUE}${BOLD}================================================================${NC}"
-  echo -e "  Connecting To : ${BOLD}$TARGET_IP${NC} (user: $TARGET_USER)"
+  echo -e "  Connecting To : ${BOLD}${TARGET_IP}:${TARGET_PORT}${NC} (user: $TARGET_USER)"
   echo -e "  Action        : ${BOLD}$ACTION${NC}"
   echo -e "  Flake Source  : ${BOLD}$FLAKE_REF${NC}"
   if [ -n "${SSH_AUTH_SOCK:-}" ]; then
@@ -269,6 +286,7 @@ if [[ "$ACTION" != "build-only" && "$ACTION" != "build" && "$ACTION" != "image" 
     pi-primary) DETECTED_CONFIG="kir-pi-primary" ;;
     pi-secondary) DETECTED_CONFIG="kir-pi-secondary" ;;
     ott-pi|pi-remote) DETECTED_CONFIG="ott-pi-primary" ;;
+    s26-ultra|podroid) DETECTED_CONFIG="kir-s26-ultra" ;;
     *) DETECTED_CONFIG="$DETECTED_HOSTNAME" ;;
   esac
 
@@ -283,6 +301,15 @@ if [[ "$ACTION" != "build-only" && "$ACTION" != "build" && "$ACTION" != "image" 
       echo -e "${RED}Error: Could not auto-detect node hostname from ${TARGET_IP}.${NC}" >&2
       echo -e "Please specify target configuration name (e.g. ./docker-rebuild.sh <CONFIG_NAME> boot $TARGET_IP)" >&2
       exit 1
+    fi
+  fi
+
+  IS_CONTAINER=false
+  if ssh $SSH_OPTS -o BatchMode=yes "${TARGET_USER}@${TARGET_IP}" "test -f /.dockerenv" 2>/dev/null || [[ "$TARGET_HOST" =~ ^(kir-s26-ultra|s26-ultra|podroid)$ ]]; then
+    IS_CONTAINER=true
+    if [ "$ACTION_EXPLICIT" = "false" ] && [ "$ACTION" = "boot" ]; then
+      ACTION="switch"
+      echo -e "  Container target detected; defaulting action to: ${BOLD}${ACTION}${NC}"
     fi
   fi
 
@@ -411,6 +438,7 @@ if ! nix eval --extra-experimental-features "nix-command flakes" "${FLAKE_REF}#n
   echo -e "    - kir-pi-primary" >&2
   echo -e "    - kir-pi-secondary" >&2
   echo -e "    - ott-pi-primary" >&2
+  echo -e "    - kir-s26-ultra" >&2
   exit 1
 fi
 
@@ -493,10 +521,14 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-echo -e "\n${GREEN}==> Step 3/5: Remounting target / and /boot/firmware as Read-Write...${NC}"
-ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "mount -o remount,rw / && (mountpoint -q /boot/firmware && mount -o remount,rw /boot/firmware || true)"
-TARGET_REMOUNTED_RW=true
-echo -e "  Target partitions are writable for store updates."
+if [ "${IS_CONTAINER:-false}" != "true" ]; then
+  echo -e "\n${GREEN}==> Step 3/5: Remounting target / and /boot/firmware as Read-Write...${NC}"
+  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "mount -o remount,rw / && (mountpoint -q /boot/firmware && mount -o remount,rw /boot/firmware || true)"
+  TARGET_REMOUNTED_RW=true
+  echo -e "  Target partitions are writable for store updates."
+else
+  echo -e "\n${GREEN}==> Step 3/5: Container target detected; skipping read-only partition remount.${NC}"
+fi
 
 # ------------------------------------------------------------------------------
 # Copy Closure to Target Pi
@@ -504,8 +536,10 @@ echo -e "  Target partitions are writable for store updates."
 echo -e "\n${GREEN}==> Step 4/5: Transferring closure deltas to ${TARGET_IP} via SSH...${NC}"
 COPY_START=$(date +%s)
 
-# Throttle dirty page buffering on target so slow SD card I/O flushes in small increments without stalling the 14s watchdog
-ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "sysctl -w vm.dirty_background_bytes=16777216 vm.dirty_bytes=33554432 >/dev/null 2>&1 || true"
+if [ "${IS_CONTAINER:-false}" != "true" ]; then
+  # Throttle dirty page buffering on target so slow SD card I/O flushes in small increments without stalling the 14s watchdog
+  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "sysctl -w vm.dirty_background_bytes=16777216 vm.dirty_bytes=33554432 >/dev/null 2>&1 || true"
+fi
 
 # Use nix copy over SSH (exports NIX_SSHOPTS so all discovered keys and options are used)
 export NIX_SSHOPTS="$SSH_OPTS"
@@ -535,22 +569,29 @@ if [[ "$ACTION" == "switch" || "$ACTION" == "boot" ]]; then
   ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "find /nix/var/nix/gcroots/auto -xtype l -delete 2>/dev/null || true; nix-env -p /nix/var/nix/profiles/system --delete-generations +3 2>/dev/null || true; nix-collect-garbage 2>&1 | tail -n 5 || true; docker image prune -f 2>/dev/null || true"
 fi
 
-# Commit any pending overlay changes to SD card if tool is installed
-ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "if command -v rpi-persist-save >/dev/null 2>&1; then rpi-persist-save || true; fi"
+if [ "${IS_CONTAINER:-false}" != "true" ]; then
+  # Commit any pending overlay changes to SD card if tool is installed
+  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "if command -v rpi-persist-save >/dev/null 2>&1; then rpi-persist-save || true; fi"
 
-# Sync disks and restore Read-Only protection
-echo -e "\n${GREEN}==> Restoring SD card Read-Only protection...${NC}"
-ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "sync && mount -o remount,ro /boot/firmware 2>/dev/null || true; mount -o remount,ro / 2>/dev/null || true"
-TARGET_REMOUNTED_RW=false
-echo -e "  Root and firmware partitions restored to Read-Only."
+  # Sync disks and restore Read-Only protection
+  echo -e "\n${GREEN}==> Restoring SD card Read-Only protection...${NC}"
+  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "sync && mount -o remount,ro /boot/firmware 2>/dev/null || true; mount -o remount,ro / 2>/dev/null || true"
+  TARGET_REMOUNTED_RW=false
+  echo -e "  Root and firmware partitions restored to Read-Only."
+fi
 
 TOTAL_DURATION=$(( $(date +%s) - START_TIME ))
 
-# Reboot if action is 'boot' or REBOOT=true
+# Reboot if action is 'boot' or REBOOT=true (bare-metal targets only)
 if [[ "$ACTION" == "boot" && "$REBOOT" == "true" ]]; then
-  echo -e "\n${GREEN}${BOLD}==> Rebuild Successful! Triggering clean reboot on ${TARGET_IP}...${NC}"
-  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "sleep 1 && reboot" 2>/dev/null || true
-  echo -e "  Reboot command issued. The node (${TARGET_HOST}) will boot into the new generation in ~30 seconds."
+  if [ "${IS_CONTAINER:-false}" = "true" ]; then
+    echo -e "\n${GREEN}${BOLD}==> Boot Generation Updated (Container Target)!${NC}"
+    echo -e "  New generation will activate on next 'docker restart nixos-system' (or re-run with 'switch' for live reload)."
+  else
+    echo -e "\n${GREEN}${BOLD}==> Rebuild Successful! Triggering clean reboot on ${TARGET_IP}...${NC}"
+    ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "sleep 1 && reboot" 2>/dev/null || true
+    echo -e "  Reboot command issued. The node (${TARGET_HOST}) will boot into the new generation in ~30 seconds."
+  fi
 else
   echo -e "\n${GREEN}${BOLD}==> Deployment Complete!${NC}"
   echo -e "  Action '$ACTION' applied successfully in ${BOLD}${TOTAL_DURATION}s${NC}."

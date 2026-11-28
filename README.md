@@ -45,6 +45,14 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
   - [**Wyze Bridge**](https://github.com/mrlt8/docker-wyze-bridge): Bridges Wyze cameras to WebRTC/RTSP local network streams.
   - [**Room Assistant**](https://github.com/mKeRix/room-assistant): Room-level presence tracking.
 
+### `kir-s26-ultra` (Samsung Galaxy S26 Ultra - Podroid NixOS System Container)
+- Runs as a persistent systemd-based NixOS system container (`boot.isContainer = true`) inside Podroid's Alpine Linux VM (`192.168.1.122`), with Nix store/state stored in `/mnt/persist/nix` and `/mnt/persist/nixos/`.
+- **Native Services**:
+  - [**Tailscale**](https://tailscale.com/): Mesh VPN running in Podroid's host network namespace (`--accept-dns=false`).
+  - [**OpenSSH**](https://www.openssh.com/): Dedicated key-only NixOS SSH daemon on port `2222` (forwarded via `podroid-forward`), leaving Podroid's Dropbear on port `9922` intact as a rescue shell.
+- **Docker Offload Passthrough**:
+  - NixOS `virtualisation.oci-containers.containers.*` declarations manage containers directly against Podroid's host Docker daemon (`/mnt/docker.sock` -> `/run/docker.sock`) with persistent data under `/mnt/persist/docker/`.
+
 ---
 
 ## SD Card Zero-Wear Architecture
@@ -151,6 +159,24 @@ If you have cloned this repository, use the convenient wrapper script:
 # Switch services immediately without rebooting:
 ./docker-rebuild.sh ott-pi-primary switch
 ```
+
+</details>
+
+<details>
+<summary><b>Bootstrap & Deploy to <code>kir-s26-ultra</code> (Samsung S26 Ultra / Podroid)</b></summary>
+
+```bash
+# 1. Initial one-time bootstrap over Podroid SSH (port 9922):
+./docker/podroid-bootstrap.sh 192.168.1.122
+
+# 2. Subsequent declarative NixOS updates (auto-uses SSH port 2222 and defaults to 'switch'):
+./docker-rebuild.sh kir-s26-ultra
+
+# 3. Authenticate Tailscale inside NixOS:
+ssh -p 2222 root@192.168.1.122 "tailscale up --accept-dns=false"
+```
+
+> Offload Docker services from Unraid by adding entries under `virtualisation.oci-containers.containers` in [`hosts/kir-s26-ultra/default.nix`](hosts/kir-s26-ultra/default.nix) (store persistent app data under `/mnt/persist/docker/<service>` and add any host ports to `/mnt/persist/nixos/podroid-forwards.conf`).
 
 </details>
 
@@ -344,8 +370,79 @@ Initial setup is fully automated using flashable SD card images released directl
 
    </details>
 
+---
 
+## Initial Setup on Samsung Galaxy S26 Ultra (Podroid)
 
+Unlike the Raspberry Pi nodes, `kir-s26-ultra` runs as a persistent systemd-based **NixOS system container** (`boot.isContainer = true`) inside [Podroid](https://github.com/podroid/podroid)'s ARM64 Alpine Linux VM with host-Docker passthrough.
+
+### 1. Install Podroid APK & Configure Android
+1. **Install the Podroid APK** on the Samsung Galaxy S26 Ultra and start the Alpine Linux VM.
+2. **Enable SSH in Podroid** (listens on port `9922` by default) and assign a static DHCP reservation on your router (e.g. `192.168.1.122`).
+3. **Prevent Android Background Kills**:
+   - Enable **Auto-start / Auto-restart VM** inside Podroid settings.
+   - In Android **Settings -> Apps -> Podroid -> Battery**, set battery usage to **Unrestricted** so Samsung One UI does not sleep or kill the VM when the screen locks.
+4. **Allocate VM RAM**: Keep default `2 GB` for lightweight bridges/Tailscale, or bump VM RAM in Podroid to **4–6 GB** if running multiple containers.
+
+### 2. Bootstrap the NixOS System Container
+From your workstation (in this repository), run the one-time bootstrap script against Podroid's Dropbear SSH port (`9922`):
+
+```bash
+# Prompts for your Podroid SSH password (or set PODROID_SSH_PASS env var):
+./docker/podroid-bootstrap.sh 192.168.1.122
+```
+
+This script builds the `kir-s26-ultra` closure in Docker, streams `/nix/store` onto Podroid's persistent disk, and sets up:
+- **Persistent storage**: `/mnt/persist/nix` (Nix store & profiles), `/mnt/persist/nixos/persist` (`/persist` secrets & SSH host keys), `/mnt/persist/nixos/var/lib/tailscale`, and `/mnt/persist/docker` (container data).
+- **Boot persistence**: `/etc/init.d/nixos-podroid` added to Podroid's `default` OpenRC runlevel to start `nixos-system` automatically on VM boot and forward SSH port `2222`.
+- **Key-only NixOS SSH**: OpenSSH on port `2222` pre-populated with your authorized SSH public keys from [`modules/common.nix`](modules/common.nix) (leaving Podroid Dropbear on port `9922` untouched as a rescue shell).
+
+Verify the bootstrapped container:
+```bash
+ssh -p 2222 root@192.168.1.122 "hostname && systemctl --failed && rpi-services-status"
+```
+
+### 3. Authenticate Tailscale (Current Active Service)
+Currently, **Tailscale** (`services.tailscale`) is the only service enabled in [`hosts/kir-s26-ultra/default.nix`](hosts/kir-s26-ultra/default.nix) (`useRoutingFeatures = "none"`, `--accept-dns=false`), with state persisted across container recreations in `/mnt/persist/nixos/var/lib/tailscale`.
+
+Authenticate and join your tailnet:
+```bash
+ssh -p 2222 root@192.168.1.122 "tailscale up --accept-dns=false"
+```
+Open the printed `https://login.tailscale.com/a/...` link to approve `kir-s26-ultra` in the Tailscale Admin Console.
+
+### 4. Deploying Future Updates
+After editing Nix configurations, build and live-activate updates over NixOS SSH port `2222` (defaults to `switch` for zero-reboot container activation):
+
+```bash
+./docker-rebuild.sh kir-s26-ultra
+```
+
+### 5. Adding & Configuring Containers
+[`modules/podroid-container.nix`](modules/podroid-container.nix) binds Podroid's host Docker socket at `/mnt/docker.sock` (symlinked into `/run/docker.sock`), so NixOS `virtualisation.oci-containers.containers.*` manages sibling containers natively on Podroid's Docker daemon without Docker-in-Docker overhead.
+
+1. **Declare the container** in [`hosts/kir-s26-ultra/default.nix`](hosts/kir-s26-ultra/default.nix), storing appdata under `/mnt/persist/docker/<app>` and secrets under `/persist/secrets/<app>.env`:
+   ```nix
+   virtualisation.oci-containers.containers = {
+     example-app = {
+       image = "ghcr.io/example/app:latest";
+       autoStart = true;
+       ports = [ "8080:8080" ];
+       environmentFiles = [ "/persist/secrets/example-app.env" ];
+       volumes = [ "/mnt/persist/docker/example-app:/data" ];
+       extraOptions = [ "--restart=unless-stopped" ];
+     };
+   };
+   ```
+2. **Expose LAN ports (non-privileged `>= 1024`)**: Podroid cannot forward privileged ports `< 1024` on unrooted Android. For ports `>= 1024` that need to be reachable on `192.168.1.122:<port>` across VM reboots, add one entry per line (`<hostPort> <guestPort> <tcp|udp>`) on the Podroid host (`port 9922`):
+   ```bash
+   ssh -p 9922 root@192.168.1.122 "echo '8080 8080 tcp' >> /mnt/persist/nixos/podroid-forwards.conf && /usr/local/bin/podroid-forward add 8080 8080 tcp"
+   ```
+   *(Services accessed over Tailscale can connect directly to the `kir-s26-ultra` Tailscale IP without `podroid-forward`.)*
+3. **Apply the change**:
+   ```bash
+   ./docker-rebuild.sh kir-s26-ultra
+   ```
 
 ---
 
@@ -363,6 +460,7 @@ A dedicated integration test runner ([`tests/test-systemd-container.sh`](tests/t
 ./docker-rebuild.sh ott-pi-primary test-container
 ./docker-rebuild.sh kir-pi-primary test-container
 ./docker-rebuild.sh kir-pi-secondary test-container
+./docker-rebuild.sh kir-s26-ultra test-container
 ```
 
 **What the test verifies:**

@@ -29,7 +29,8 @@ services:
     environment:
       - TARGET_HOST=${TARGET_HOST:-}
       - TARGET_IP=${TARGET_IP:-}
-      - ACTION=${ACTION:-boot}
+      - TARGET_PORT=${TARGET_PORT:-}
+      - ACTION=${ACTION:-}
       - TARGET_USER=${TARGET_USER:-root}
       - SSH_KEY=${SSH_KEY:-}
       - REBOOT=${REBOOT:-true}

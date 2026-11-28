@@ -50,6 +50,10 @@ resolve_host_to_ip() {
       echo "100.71.110.64"
       return 0
       ;;
+    kir-s26-ultra|s26-ultra|podroid)
+      echo "192.168.1.122"
+      return 0
+      ;;
   esac
 
   local ip=""
@@ -122,4 +126,7 @@ if [ "$IS_LOCAL_ACTION" = "false" ] && [ "$#" -gt 0 ]; then
 fi
 
 # Execute rebuild service inside container
+if [[ "${TARGET_IP:-}" == "192.168.1.122" ]] && [ -z "${TARGET_PORT:-}" ]; then
+  export TARGET_PORT="2222"
+fi
 exec $COMPOSE_CMD run --rm rebuild "$@"
