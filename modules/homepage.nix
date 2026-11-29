@@ -2,6 +2,10 @@
 
 let
   cfg = config.services.homepage-dashboard-cluster;
+  logOpts = lib.optionals (cfg.logDriver == "json-file") [
+    "--log-opt=max-size=5m"
+    "--log-opt=max-file=2"
+  ];
 
   settingsYaml = ''
     title: Homelab Dashboard
@@ -182,6 +186,18 @@ in
       default = 3001;
       description = "HTTP port for Homepage Web UI (avoiding AdGuard 3000).";
     };
+
+    logDriver = lib.mkOption {
+      type = lib.types.str;
+      default = "journald";
+      description = "Docker log driver for the Homepage container.";
+    };
+
+    configHostPrefix = lib.mkOption {
+      type = lib.types.str;
+      default = "";
+      description = "Host path prefix for Nix store mounts (e.g., /mnt/persist on Podroid).";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -190,6 +206,7 @@ in
     virtualisation.oci-containers.containers.homepage = {
       image = "ghcr.io/gethomepage/homepage:latest";
       autoStart = true;
+      log-driver = cfg.logDriver;
       environment = {
         PORT = toString cfg.port;
         HOMEPAGE_ALLOWED_HOSTS = "*";
@@ -197,7 +214,7 @@ in
         TZ = lib.mkDefault "America/Los_Angeles";
       };
       volumes = [
-        "${homepageConfigDir}:/app/config:ro"
+        "${cfg.configHostPrefix}${homepageConfigDir}:/app/config:ro"
       ];
       extraOptions = [
         "--network=host"
@@ -205,7 +222,7 @@ in
         "--tmpfs=/app/config/logs:size=4M,mode=1777"
         "--tmpfs=/app/.next/cache:size=16M,mode=1777"
         "--tmpfs=/tmp:size=16M,mode=1777"
-      ];
+      ] ++ logOpts;
     };
   };
 }

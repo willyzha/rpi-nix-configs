@@ -10,7 +10,8 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
 - **Native Services**:
   - [**AdGuard Home**](https://github.com/AdguardTeam/AdGuardHome): Local DNS server and network-wide ad blocker (Port `53`, Web UI on port `3000`).
   - [**Tailscale**](https://tailscale.com/): Mesh VPN with subnet routing (`192.168.1.0/24`) and exit node support.
-  - [**Keepalived**](https://www.keepalived.org/): VRRP non-preemptive sticky failover (`priority 105`, VMAC `vrrp.51`, VIP `192.168.1.9`) monitoring reverse proxy health.
+  - [**Keepalived**](https://www.keepalived.org/): VRRP non-preemptive sticky failover (`priority 105`, VMAC `vrrp.51`, VIP `192.168.1.9`) monitoring reverse proxy and MQTT broker health.
+  - [**Eclipse Mosquitto**](https://mosquitto.org/): Native HA MQTT Broker in RAM `tmpfs` (Port `1883`, accessible via Keepalived VIP `192.168.1.9:1883`).
   - [**NUT Server**](https://networkupstools.org/): Network UPS Tools daemon for CyberPower PR1500LCDRT2U battery backup (Port `3493`).
   - [**MQTT Telemetry Monitor**](docs/monitoring.md): Lightweight native Home Assistant telemetry reporter (`rpi-mqtt-monitor`) publishing CPU, memory, temperature, uptime, VRRP role, and service health.
   - [**Cloudflare Dynamic DNS**](https://github.com/skud/cloudflare-dyndns): Native DDNS client updating Cloudflare A records (`example.com`, `*.example.com`) to the Kirkland public WAN IP every 5 minutes with zero SD wear (ephemeral RAM cache).
@@ -19,14 +20,14 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
   - [**SWAG**](https://github.com/linuxserver/docker-swag): Reverse proxy with automated SSL certificate generation (Port `443`).
   - [**UPSWake**](https://github.com/TheDarthMole/UPSWake): Wake-on-LAN service polling NUT server status.
   - [**Dozzle**](https://dozzle.dev/): Central live container log viewer hub aggregating `kir-pi-primary`, `kir-pi-secondary`, and `kir-s26-ultra` (Port `8088`).
-  - [**Homepage**](https://gethomepage.dev/): Read-only declarative homelab dashboard linking all cluster services (Port `3001`).
 
 ### `kir-pi-secondary` (`kir-pi-secondary.local` - Raspberry Pi 3 Model B)
 - **Native Services**:
   - [**WireGuard**](https://www.wireguard.com/): VPN server running via kernel module (Port `51821/udp`, `10.13.13.1/24`).
   - [**Tailscale**](https://tailscale.com/): Mesh VPN with subnet routing (`192.168.1.0/24`) and exit node support.
   - [**AdGuard Home**](https://github.com/AdguardTeam/AdGuardHome): Secondary DNS server and network-wide ad blocker (Port `53`, Web UI on port `3000`).
-  - [**Keepalived**](https://www.keepalived.org/): VRRP non-preemptive sticky failover (`priority 100`, VMAC `vrrp.51`, VIP `192.168.1.9`) monitoring reverse proxy health.
+  - [**Keepalived**](https://www.keepalived.org/): VRRP non-preemptive sticky failover (`priority 100`, VMAC `vrrp.51`, VIP `192.168.1.9`) monitoring reverse proxy and MQTT broker health.
+  - [**Eclipse Mosquitto**](https://mosquitto.org/): Native HA failover MQTT Broker in RAM `tmpfs` (Port `1883`, accessible via Keepalived VIP `192.168.1.9:1883`).
   - [**Cloudflare Dynamic DNS**](https://github.com/skud/cloudflare-dyndns): Redundant high-availability DDNS updater mirroring primary node with staggered check timers and zero SD wear.
   - [**MQTT Telemetry Monitor**](docs/monitoring.md): Lightweight native Home Assistant telemetry reporter (`rpi-mqtt-monitor`) publishing CPU, memory, temperature, uptime, VRRP role, and service health.
   - [**Restic Backup**](https://restic.net/): Automated daily snapshot backup of `/persist` to Dropbox via Rclone backend (`04:30` daily timer).
@@ -59,6 +60,7 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
   - [**Autobrr**](https://autobrr.com/): Release automation and IRC/RSS announcer monitoring (Port `7474`).
   - [**Cleanuparr**](https://github.com/Cleanuparr/Cleanuparr): Automated stalled/failed download cleaner for qBittorrent/Sonarr/Radarr (Port `11011`).
   - [**Dozzle Agent**](https://dozzle.dev/): Lightweight log streaming agent connected by `kir-pi-primary` Dozzle Hub (Port `7007`).
+  - [**Homepage**](https://gethomepage.dev/): Read-only declarative homelab dashboard linking all cluster services (Port `3001`).
   - [**Prowlarr**](https://prowlarr.com/): Indexer manager and tracker proxy syncing to Sonarr/Radarr (Port `9696`).
   - [**Seerr**](https://github.com/seerr-team/seerr): Media request UI connected to Jellyfin/Sonarr/Radarr (Port `6055` -> container `5055`).
   - [**SmartThings MQTT Bridge**](https://github.com/willyzha/smartthings-mqtt-bridge): SmartThings API-to-MQTT bridge for Home Assistant (Port `8765`).

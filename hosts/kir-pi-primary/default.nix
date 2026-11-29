@@ -11,7 +11,7 @@
     ../../modules/espresense-tracker.nix
     ../../modules/cloudflare-ddns.nix
     ../../modules/dozzle.nix
-    ../../modules/homepage.nix
+    ../../modules/mosquitto.nix
   ];
 
   networking = {
@@ -52,6 +52,14 @@
       weight = -20;
       user = "root";
     };
+    vrrpScripts.check_mosquitto = {
+      script = "${pkgs.writeShellScript "check-mosquitto" ''
+        ${pkgs.iproute2}/bin/ss -tlpn | ${pkgs.gnugrep}/bin/grep -q :1883
+      ''}";
+      interval = 2;
+      weight = -10;
+      user = "root";
+    };
     vrrpInstances.VI_1 = {
       interface = "eth0";
       state = "BACKUP";
@@ -62,7 +70,7 @@
       virtualIps = [
         { addr = "192.168.1.9/32"; }
       ];
-      trackScripts = [ "check_swag" ];
+      trackScripts = [ "check_swag" "check_mosquitto" ];
       # Auth config loaded from persistent untracked secret file if present
       extraConfig = ''
         include /persist/secrets/keepalived-auth.conf
@@ -104,7 +112,7 @@
   # 5. Cloudflare Dynamic DNS Updater (Primary Node)
   services.cloudflare-ddns.enable = true;
 
-  # 6. Cluster Observability (Dozzle Hub + Homepage Dashboard)
+  # 6. Cluster Observability (Dozzle Hub)
   services.dozzle-cluster = {
     enable = true;
     role = "hub";
@@ -113,11 +121,6 @@
       "192.168.1.12:7007"
       "192.168.1.14:7007"
     ];
-  };
-
-  services.homepage-dashboard-cluster = {
-    enable = true;
-    port = 3001;
   };
 
   # ---------------------------------------------------------------------------

@@ -5,6 +5,7 @@
     ../../modules/common.nix
     ../../modules/podroid-container.nix
     ../../modules/dozzle.nix
+    ../../modules/homepage.nix
   ];
 
   networking.hostName = "kir-s26-ultra";
@@ -24,6 +25,14 @@
     role = "agent";
     port = 7007;
     logDriver = "json-file";
+  };
+
+  # Homepage Homelab Dashboard (Moved from kir-pi-primary to save ~100 MiB RAM on 1 GB Pi)
+  services.homepage-dashboard-cluster = {
+    enable = true;
+    port = 3001;
+    logDriver = "json-file";
+    configHostPrefix = "/mnt/persist";
   };
 
   # Restic daily backup of persistent NixOS state, Tailscale state, and container appdata

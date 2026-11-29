@@ -10,6 +10,7 @@
     ../../modules/swag.nix
     ../../modules/cloudflare-ddns.nix
     ../../modules/dozzle.nix
+    ../../modules/mosquitto.nix
   ];
 
   networking = {
@@ -79,6 +80,14 @@
       weight = -20;
       user = "root";
     };
+    vrrpScripts.check_mosquitto = {
+      script = "${pkgs.writeShellScript "check-mosquitto" ''
+        ${pkgs.iproute2}/bin/ss -tlpn | ${pkgs.gnugrep}/bin/grep -q :1883
+      ''}";
+      interval = 2;
+      weight = -10;
+      user = "root";
+    };
     vrrpInstances.VI_1 = {
       interface = "eth0";
       state = "BACKUP";
@@ -89,7 +98,7 @@
       virtualIps = [
         { addr = "192.168.1.9/32"; }
       ];
-      trackScripts = [ "check_swag" ];
+      trackScripts = [ "check_swag" "check_mosquitto" ];
       extraConfig = ''
         include /persist/secrets/keepalived-auth.conf
         nopreempt
