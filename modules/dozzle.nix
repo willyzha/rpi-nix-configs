@@ -10,6 +10,7 @@ let
     "--network=host"
     "--read-only"
     "--tmpfs=/tmp:size=8M"
+    "--tmpfs=/data:size=4M,mode=1777"
   ] ++ logOpts;
 in
 {
@@ -54,6 +55,7 @@ in
             DOZZLE_ADDR = ":${toString cfg.port}";
             DOZZLE_HOSTNAME = config.networking.hostName;
             DOZZLE_NO_ANALYTICS = "true";
+            DOZZLE_DISABLE_SETUP_WIZARD = "true";
           } // lib.optionalAttrs (cfg.remoteAgents != [ ]) {
             DOZZLE_REMOTE_AGENT = lib.concatStringsSep "," cfg.remoteAgents;
           };
