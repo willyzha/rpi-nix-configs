@@ -35,6 +35,12 @@
     exclude = [
       "/persist/var/cache"
       "/persist/docker/cleanuparr/logs"
+      "/persist/docker/prowlarr/logs"
+      "/persist/docker/prowlarr/Backups"
+      "/persist/docker/prowlarr/logs.db"
+      "/persist/docker/prowlarr/logs.db-shm"
+      "/persist/docker/prowlarr/logs.db-wal"
+      "/persist/docker/seerr/logs"
     ];
   };
 
@@ -57,6 +63,86 @@
       };
       volumes = [
         "/mnt/persist/nixos/persist/docker/cleanuparr:/config"
+      ];
+      extraOptions = [
+        "--log-opt=max-size=5m"
+        "--log-opt=max-file=2"
+      ];
+    };
+
+    autobrr = {
+      image = "ghcr.io/autobrr/autobrr:latest";
+      autoStart = true;
+      log-driver = "json-file";
+      user = "1000:1000";
+      ports = [ "7474:7474" ];
+      environment = {
+        TZ = "America/Los_Angeles";
+      };
+      volumes = [
+        "/mnt/persist/nixos/persist/docker/autobrr:/config"
+      ];
+      extraOptions = [
+        "--log-opt=max-size=5m"
+        "--log-opt=max-file=2"
+      ];
+    };
+
+    prowlarr = {
+      image = "linuxserver/prowlarr:latest";
+      autoStart = true;
+      log-driver = "json-file";
+      ports = [ "9696:9696" ];
+      environment = {
+        PUID = "1000";
+        PGID = "1000";
+        UMASK = "022";
+        TZ = "America/Los_Angeles";
+      };
+      volumes = [
+        "/mnt/persist/nixos/persist/docker/prowlarr:/config"
+      ];
+      extraOptions = [
+        "--log-opt=max-size=5m"
+        "--log-opt=max-file=2"
+      ];
+    };
+
+    seerr = {
+      image = "seerr/seerr:latest";
+      autoStart = true;
+      log-driver = "json-file";
+      user = "1000:1000";
+      ports = [ "6055:5055" ];
+      environment = {
+        TZ = "America/Los_Angeles";
+        LOG_LEVEL = "info";
+        JELLYFIN_TYPE = "jellyfin";
+      };
+      volumes = [
+        "/mnt/persist/nixos/persist/docker/seerr:/app/config"
+      ];
+      extraOptions = [
+        "--log-opt=max-size=5m"
+        "--log-opt=max-file=2"
+      ];
+    };
+
+    smartthings-mqtt-bridge = {
+      image = "ghcr.io/willyzha/smartthings-mqtt-bridge:latest";
+      autoStart = true;
+      log-driver = "json-file";
+      ports = [ "8765:8765" ];
+      environment = {
+        TZ = "America/Los_Angeles";
+        MQTT_HOST = "192.168.1.10";
+        MQTT_PORT = "1883";
+        MQTT_TOPIC_PREFIX = "smartthings";
+        MQTT_DISCOVERY_PREFIX = "homeassistant";
+        ENABLE_PAT_ROTATION = "false";
+      };
+      volumes = [
+        "/mnt/persist/nixos/persist/docker/smartthings-mqtt-bridge:/app/data"
       ];
       extraOptions = [
         "--log-opt=max-size=5m"

@@ -21,7 +21,7 @@ let
         columns: 2
       kir-s26-ultra (192.168.1.14):
         style: row
-        columns: 2
+        columns: 3
       Unraid (192.168.1.10):
         style: row
         columns: 4
@@ -69,6 +69,26 @@ let
             href: http://192.168.1.14:11011
             siteMonitor: http://192.168.1.14:11011
             description: Automated download queue cleaner
+        - Autobrr:
+            icon: autobrr.png
+            href: http://192.168.1.14:7474
+            siteMonitor: http://192.168.1.14:7474
+            description: Release automation
+        - Prowlarr:
+            icon: prowlarr.png
+            href: http://192.168.1.14:9696
+            siteMonitor: http://192.168.1.14:9696
+            description: Indexer manager
+        - Seerr:
+            icon: overseerr.png
+            href: http://192.168.1.14:6055
+            siteMonitor: http://192.168.1.14:6055
+            description: Media requests
+        - SmartThings Bridge:
+            icon: mdi-home-automation
+            href: http://192.168.1.14:8765/health
+            siteMonitor: http://192.168.1.14:8765/health
+            description: SmartThings MQTT bridge
 
     - Unraid (192.168.1.10):
         - Unraid Web UI:
@@ -96,11 +116,6 @@ let
             href: http://192.168.1.10:8971
             siteMonitor: http://192.168.1.10:8971
             description: Camera NVR & detection
-        - Prowlarr:
-            icon: prowlarr.png
-            href: http://192.168.1.10:9696
-            siteMonitor: http://192.168.1.10:9696
-            description: Indexer manager
         - Sonarr:
             icon: sonarr.png
             href: http://192.168.1.10:8990
@@ -111,21 +126,16 @@ let
             href: http://192.168.1.10:7878
             siteMonitor: http://192.168.1.10:7878
             description: Movies
-        - Seerr:
-            icon: overseerr.png
-            href: http://192.168.1.10:6055
-            siteMonitor: http://192.168.1.10:6055
-            description: Media requests
-        - Autobrr:
-            icon: autobrr.png
-            href: http://192.168.1.10:7474
-            siteMonitor: http://192.168.1.10:7474
-            description: Release automation
         - qBittorrent:
             icon: qbittorrent.png
             href: http://192.168.1.10:8081
             siteMonitor: http://192.168.1.10:8081
             description: Download client
+        - FlareSolverr:
+            icon: mdi-shield-check
+            href: http://192.168.1.10:8191
+            siteMonitor: http://192.168.1.10:8191
+            description: Cloudflare challenge proxy
   '';
 
   widgetsYaml = ''

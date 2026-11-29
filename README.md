@@ -56,8 +56,12 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
   - [**MQTT Telemetry Monitor**](docs/monitoring.md): Lightweight native Home Assistant telemetry reporter (`rpi-mqtt-monitor`) publishing CPU, memory, uptime, backup status, and service health.
   - [**Restic Backup**](https://restic.net/): Automated daily snapshot backup of `/persist` (including `/persist/docker` container appdata) and `/var/lib/tailscale` to Dropbox via Rclone backend (`04:00` daily timer).
 - **Docker Containers** (via Podroid host Docker passthrough `/mnt/docker.sock` -> `/run/docker.sock`):
+  - [**Autobrr**](https://autobrr.com/): Release automation and IRC/RSS announcer monitoring (Port `7474`).
   - [**Cleanuparr**](https://github.com/Cleanuparr/Cleanuparr): Automated stalled/failed download cleaner for qBittorrent/Sonarr/Radarr (Port `11011`).
   - [**Dozzle Agent**](https://dozzle.dev/): Lightweight log streaming agent connected by `kir-pi-primary` Dozzle Hub (Port `7007`).
+  - [**Prowlarr**](https://prowlarr.com/): Indexer manager and tracker proxy syncing to Sonarr/Radarr (Port `9696`).
+  - [**Seerr**](https://github.com/seerr-team/seerr): Media request UI connected to Jellyfin/Sonarr/Radarr (Port `6055` -> container `5055`).
+  - [**SmartThings MQTT Bridge**](https://github.com/willyzha/smartthings-mqtt-bridge): SmartThings API-to-MQTT bridge for Home Assistant (Port `8765`).
 
 ---
 
