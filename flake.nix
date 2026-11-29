@@ -53,7 +53,7 @@
           ];
         };
 
-        # Samsung Galaxy S26 Ultra (Podroid NixOS System Container - 192.168.1.122:2222)
+        # Samsung Galaxy S26 Ultra (Podroid NixOS System Container - 192.168.1.14:2222)
         kir-s26-ultra = nixpkgs.lib.nixosSystem {
           inherit system;
           modules = [

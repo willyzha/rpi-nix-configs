@@ -9,6 +9,7 @@
     ../../modules/adguard.nix
     ../../modules/swag.nix
     ../../modules/cloudflare-ddns.nix
+    ../../modules/dozzle.nix
   ];
 
   networking = {
@@ -100,6 +101,13 @@
 
   # 2. Cloudflare Dynamic DNS Updater (Secondary Node - Redundant HA)
   services.cloudflare-ddns.enable = true;
+
+  # 3. Dozzle Log Agent (Streams container logs to kir-pi-primary Dozzle Hub)
+  services.dozzle-cluster = {
+    enable = true;
+    role = "agent";
+    port = 7007;
+  };
 
   # ---------------------------------------------------------------------------
   # Docker Containers

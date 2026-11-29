@@ -18,6 +18,8 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
 - **Docker Containers**:
   - [**SWAG**](https://github.com/linuxserver/docker-swag): Reverse proxy with automated SSL certificate generation (Port `443`).
   - [**UPSWake**](https://github.com/TheDarthMole/UPSWake): Wake-on-LAN service polling NUT server status.
+  - [**Dozzle**](https://dozzle.dev/): Central live container log viewer hub aggregating `kir-pi-primary`, `kir-pi-secondary`, and `kir-s26-ultra` (Port `8088`).
+  - [**Homepage**](https://gethomepage.dev/): Read-only declarative homelab dashboard linking all cluster services (Port `3001`).
 
 ### `kir-pi-secondary` (`kir-pi-secondary.local` - Raspberry Pi 3 Model B)
 - **Native Services**:
@@ -31,6 +33,7 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
 - **Docker Containers**:
   - [**SWAG**](https://github.com/linuxserver/docker-swag): Failover reverse proxy (Port `443`).
   - [**Home Assistant Matter Hub**](https://github.com/riddix/home-assistant-matter-hub): Matter bridge exposing Home Assistant entities to Apple Home/Google Home/Alexa (Web UI on port `8482`, Matter Commissioning on port `5540`, allocated to secondary node to balance memory load with primary NUT server).
+  - [**Dozzle Agent**](https://dozzle.dev/): Lightweight log streaming agent connected by `kir-pi-primary` Dozzle Hub (Port `7007`).
 
 ### `ott-pi-primary` (Remote Node - Raspberry Pi 4 Model B)
 - **Native Services**:
@@ -46,7 +49,7 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
   - [**Room Assistant**](https://github.com/mKeRix/room-assistant): Room-level presence tracking.
 
 ### `kir-s26-ultra` (Samsung Galaxy S26 Ultra - Podroid NixOS System Container)
-- Runs as a persistent systemd-based NixOS system container (`boot.isContainer = true`) inside Podroid's Alpine Linux VM (`192.168.1.122`), with Nix store/state stored in `/mnt/persist/nix` and `/mnt/persist/nixos/`.
+- Runs as a persistent systemd-based NixOS system container (`boot.isContainer = true`) inside Podroid's Alpine Linux VM (`192.168.1.14`), with Nix store/state stored in `/mnt/persist/nix` and `/mnt/persist/nixos/`.
 - **Native Services**:
   - [**Tailscale**](https://tailscale.com/): Mesh VPN running in Podroid's host network namespace (`--accept-dns=false`).
   - [**OpenSSH**](https://www.openssh.com/): Dedicated key-only NixOS SSH daemon on port `2222` (forwarded via `podroid-forward`), leaving Podroid's Dropbear on port `9922` intact as a rescue shell.
@@ -54,6 +57,7 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
   - [**Restic Backup**](https://restic.net/): Automated daily snapshot backup of `/persist` (including `/persist/docker` container appdata) and `/var/lib/tailscale` to Dropbox via Rclone backend (`04:00` daily timer).
 - **Docker Containers** (via Podroid host Docker passthrough `/mnt/docker.sock` -> `/run/docker.sock`):
   - [**Cleanuparr**](https://github.com/Cleanuparr/Cleanuparr): Automated stalled/failed download cleaner for qBittorrent/Sonarr/Radarr (Port `11011`).
+  - [**Dozzle Agent**](https://dozzle.dev/): Lightweight log streaming agent connected by `kir-pi-primary` Dozzle Hub (Port `7007`).
 
 ---
 
@@ -169,13 +173,13 @@ If you have cloned this repository, use the convenient wrapper script:
 
 ```bash
 # 1. Initial one-time bootstrap over Podroid SSH (port 9922):
-./docker/podroid-bootstrap.sh 192.168.1.122
+./docker/podroid-bootstrap.sh 192.168.1.14
 
 # 2. Subsequent declarative NixOS updates (auto-uses SSH port 2222 and defaults to 'switch'):
 ./docker-rebuild.sh kir-s26-ultra
 
 # 3. Authenticate Tailscale inside NixOS:
-ssh -p 2222 root@192.168.1.122 "tailscale up --accept-dns=false"
+ssh -p 2222 root@192.168.1.14 "tailscale up --accept-dns=false"
 ```
 
 </details>
@@ -378,7 +382,7 @@ Unlike the Raspberry Pi nodes, `kir-s26-ultra` runs as a persistent systemd-base
 
 ### 1. Install Podroid APK & Configure Android
 1. **Install the Podroid APK** on the Samsung Galaxy S26 Ultra and start the Alpine Linux VM.
-2. **Enable SSH in Podroid** (listens on port `9922` by default) and assign a static DHCP reservation on your router (e.g. `192.168.1.122`).
+2. **Enable SSH in Podroid** (listens on port `9922` by default) and assign a static DHCP reservation on your router (e.g. `192.168.1.14`).
 3. **Prevent Android Background Kills**:
    - Enable **Auto-start / Auto-restart VM** inside Podroid settings.
    - In Android **Settings -> Apps -> Podroid -> Battery**, set battery usage to **Unrestricted** so Samsung One UI does not sleep or kill the VM when the screen locks.
@@ -389,7 +393,7 @@ From your workstation (in this repository), run the one-time bootstrap script ag
 
 ```bash
 # Prompts for your Podroid SSH password (or set PODROID_SSH_PASS env var):
-./docker/podroid-bootstrap.sh 192.168.1.122
+./docker/podroid-bootstrap.sh 192.168.1.14
 ```
 
 This script builds the `kir-s26-ultra` closure in Docker, streams `/nix/store` onto Podroid's persistent disk, and sets up:
@@ -399,7 +403,7 @@ This script builds the `kir-s26-ultra` closure in Docker, streams `/nix/store` o
 
 Verify the bootstrapped container:
 ```bash
-ssh -p 2222 root@192.168.1.122 "hostname && systemctl --failed && rpi-services-status"
+ssh -p 2222 root@192.168.1.14 "hostname && systemctl --failed && rpi-services-status"
 ```
 
 ### 3. Authenticate Tailscale (Current Active Service)
@@ -407,7 +411,7 @@ Currently, **Tailscale** (`services.tailscale`) is the only service enabled in [
 
 Authenticate and join your tailnet:
 ```bash
-ssh -p 2222 root@192.168.1.122 "tailscale up --accept-dns=false"
+ssh -p 2222 root@192.168.1.14 "tailscale up --accept-dns=false"
 ```
 Open the printed `https://login.tailscale.com/a/...` link to approve `kir-s26-ultra` in the Tailscale Admin Console.
 

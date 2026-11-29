@@ -4,6 +4,7 @@
   imports = [
     ../../modules/common.nix
     ../../modules/podroid-container.nix
+    ../../modules/dozzle.nix
   ];
 
   networking.hostName = "kir-s26-ultra";
@@ -15,6 +16,14 @@
     extraUpFlags = [
       "--accept-dns=false"
     ];
+  };
+
+  # Dozzle Log Agent (Streams container logs to kir-pi-primary Dozzle Hub)
+  services.dozzle-cluster = {
+    enable = true;
+    role = "agent";
+    port = 7007;
+    logDriver = "json-file";
   };
 
   # Restic daily backup of persistent NixOS state, Tailscale state, and container appdata

@@ -10,6 +10,8 @@
     ../../modules/swag.nix
     ../../modules/espresense-tracker.nix
     ../../modules/cloudflare-ddns.nix
+    ../../modules/dozzle.nix
+    ../../modules/homepage.nix
   ];
 
   networking = {
@@ -101,6 +103,22 @@
 
   # 5. Cloudflare Dynamic DNS Updater (Primary Node)
   services.cloudflare-ddns.enable = true;
+
+  # 6. Cluster Observability (Dozzle Hub + Homepage Dashboard)
+  services.dozzle-cluster = {
+    enable = true;
+    role = "hub";
+    port = 8088;
+    remoteAgents = [
+      "192.168.1.12:7007"
+      "192.168.1.14:7007"
+    ];
+  };
+
+  services.homepage-dashboard-cluster = {
+    enable = true;
+    port = 3001;
+  };
 
   # ---------------------------------------------------------------------------
   # Remaining Docker Containers (Kept in Docker per configuration)

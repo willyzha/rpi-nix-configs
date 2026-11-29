@@ -186,7 +186,7 @@ if [ -S "/ssh-agent" ]; then
 fi
 
 if [ -z "$TARGET_PORT" ]; then
-  if [[ "$TARGET_IP" == "192.168.1.122" || "$TARGET_HOST" =~ ^(kir-s26-ultra|s26-ultra|podroid)$ ]]; then
+  if [[ "$TARGET_IP" == "192.168.1.14" || "$TARGET_HOST" =~ ^(kir-s26-ultra|s26-ultra|podroid)$ ]]; then
     TARGET_PORT="2222"
   else
     TARGET_PORT="22"

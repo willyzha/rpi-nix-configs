@@ -8,7 +8,7 @@ set -euo pipefail
 # service that launches the NixOS systemd container and forwards SSH port 2222.
 # ==============================================================================
 
-TARGET_IP="${1:-192.168.1.122}"
+TARGET_IP="${1:-192.168.1.14}"
 PODROID_PORT="${PODROID_PORT:-9922}"
 NIXOS_PORT="${NIXOS_PORT:-2222}"
 TARGET_HOST="${TARGET_HOST:-kir-s26-ultra}"
