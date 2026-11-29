@@ -16,7 +16,7 @@ pkgs.writeShellScriptBin "rpi-set-restic-password" ''
   echo -n "$PASSWORD" > /persist/secrets/restic-password
   chmod 600 /persist/secrets/restic-password
   echo "==> /persist/secrets/restic-password updated."
-  if command -v rpi-persist-save >/dev/null 2>&1; then
+  if command -v rpi-persist-save >/dev/null 2>&1 && mountpoint -q /persist-raw; then
     rpi-persist-save secrets/restic-password
   fi
 ''

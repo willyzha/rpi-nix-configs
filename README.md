@@ -249,6 +249,23 @@ docker run --rm -it --net=host \
 
 </details>
 
+<details>
+<summary><b>Deploy to <code>kir-s26-ultra</code></b></summary>
+
+```bash
+# 1. Use the static LAN IP (or mDNS hostname):
+TARGET_IP="192.168.1.14"
+
+# 2. Run the builder container (SSH port 2222 is auto-selected):
+docker run --rm -it --net=host \
+  -e TARGET_IP="$TARGET_IP" \
+  -v ~/.ssh:/root/.ssh:ro \
+  -v ${SSH_AUTH_SOCK:-/dev/null}:/ssh-agent:ro \
+  ghcr.io/willyzha/rpi-nix-builder:latest kir-s26-ultra switch
+```
+
+</details>
+
 ---
 
 ---
@@ -384,15 +401,19 @@ Initial setup is fully automated using flashable SD card images released directl
 
 ## Initial Setup on Samsung Galaxy S26 Ultra (Podroid)
 
-Unlike the Raspberry Pi nodes, `kir-s26-ultra` runs as a persistent systemd-based **NixOS system container** (`boot.isContainer = true`) inside [Podroid](https://github.com/podroid/podroid)'s ARM64 Alpine Linux VM with host-Docker passthrough.
+Unlike the Raspberry Pi nodes, `kir-s26-ultra` runs as a persistent systemd-based **NixOS system container** (`boot.isContainer = true`) inside [Podroid](https://github.com/ExTV/Podroid)'s ARM64 Alpine Linux VM with host-Docker passthrough.
 
 ### 1. Install Podroid APK & Configure Android
 1. **Install the Podroid APK** on the Samsung Galaxy S26 Ultra and start the Alpine Linux VM.
-2. **Enable SSH in Podroid** (listens on port `9922` by default) and assign a static DHCP reservation on your router (e.g. `192.168.1.14`).
+2. **Enable SSH & Static IP**:
+   - Assign a static DHCP reservation on your router (`192.168.1.14`).
+   - Enable **SSH** inside Podroid settings (Podroid's Dropbear rescue shell listens on port `9922`).
 3. **Prevent Android Background Kills**:
    - Enable **Auto-start / Auto-restart VM** inside Podroid settings.
    - In Android **Settings -> Apps -> Podroid -> Battery**, set battery usage to **Unrestricted** so Samsung One UI does not sleep or kill the VM when the screen locks.
-4. **Allocate VM RAM**: Keep default `2 GB` for lightweight bridges/Tailscale, or bump VM RAM in Podroid to **4–6 GB** if running multiple containers.
+4. **Allocate VM RAM & Backend**:
+   - Allocate **6 GB RAM** in Podroid VM settings (`2 GB` is too tight once multiple containers run).
+   - Keep the **QEMU** virtualization backend (Samsung/Qualcomm locks out non-protected AVF/pKVM on the S26 Ultra, and UML fails to boot cleanly on this kernel).
 
 ### 2. Bootstrap the NixOS System Container
 From your workstation (in this repository), run the one-time bootstrap script against Podroid's Dropbear SSH port (`9922`):
@@ -402,7 +423,7 @@ From your workstation (in this repository), run the one-time bootstrap script ag
 ./docker/podroid-bootstrap.sh 192.168.1.14
 ```
 
-This script builds the `kir-s26-ultra` closure in Docker, streams `/nix/store` onto Podroid's persistent disk, and sets up:
+This builds the `kir-s26-ultra` closure in Docker, streams `/nix/store` onto Podroid's persistent disk, and sets up:
 - **Persistent storage**: `/mnt/persist/nix` (Nix store & profiles), `/mnt/persist/nixos/persist` (`/persist` secrets, SSH host keys, and `/persist/docker` container appdata), and `/mnt/persist/nixos/var/lib/tailscale`.
 - **Boot persistence**: `/etc/init.d/nixos-podroid` added to Podroid's `default` OpenRC runlevel to start `nixos-system` automatically on VM boot and forward SSH port `2222`.
 - **Key-only NixOS SSH**: OpenSSH on port `2222` pre-populated with your authorized SSH public keys from [`modules/common.nix`](modules/common.nix) (leaving Podroid Dropbear on port `9922` untouched as a rescue shell).
@@ -412,20 +433,122 @@ Verify the bootstrapped container:
 ssh -p 2222 root@192.168.1.14 "hostname && systemctl --failed && rpi-services-status"
 ```
 
-### 3. Authenticate Tailscale (Current Active Service)
-Currently, **Tailscale** (`services.tailscale`) is the only service enabled in [`hosts/kir-s26-ultra/default.nix`](hosts/kir-s26-ultra/default.nix) (`useRoutingFeatures = "none"`, `--accept-dns=false`), with state persisted across container recreations in `/mnt/persist/nixos/var/lib/tailscale`.
+### 3. Configure Persistent Podroid Port Forwards
+Podroid's Alpine VM sits behind Android user-mode NAT, so each host-bound NixOS container port must be registered with `podroid-forward`. Over Podroid's SSH port (`9922`), write `/mnt/persist/nixos/podroid-forwards.conf` and activate the live forwards (`/etc/init.d/nixos-podroid` automatically re-applies this file alongside SSH port `2222` on every VM boot):
 
-Authenticate and join your tailnet:
+```bash
+ssh -p 9922 root@192.168.1.14 '
+  cat <<'\''EOF'\'' > /mnt/persist/nixos/podroid-forwards.conf
+3001 3001 tcp
+6055 6055 tcp
+7007 7007 tcp
+7474 7474 tcp
+8765 8765 tcp
+9696 9696 tcp
+11011 11011 tcp
+EOF
+  while read -r h g proto _; do
+    /usr/local/bin/podroid-forward add "$h" "$g" "$proto"
+  done < /mnt/persist/nixos/podroid-forwards.conf
+  /usr/local/bin/podroid-forward list
+'
+```
+
+### 4. Authenticate Tailscale
+Tailscale (`services.tailscale`) runs inside Podroid's host network namespace (`useRoutingFeatures = "none"`, `--accept-dns=false`), with state persisted in `/mnt/persist/nixos/var/lib/tailscale`:
+
 ```bash
 ssh -p 2222 root@192.168.1.14 "tailscale up --accept-dns=false"
 ```
 Open the printed `https://login.tailscale.com/a/...` link to approve `kir-s26-ultra` in the Tailscale Admin Console.
 
-### 4. Deploying Future Updates
-After editing Nix configurations, build and live-activate updates over NixOS SSH port `2222` (defaults to `switch` for zero-reboot container activation):
+### 5. Configure Secrets & Telemetry (`rpi-onboard`)
+Run the interactive onboarding wizard over NixOS SSH (`port 2222`). Because `kir-s26-ultra` mounts `/persist` directly onto Podroid persistent storage (no OverlayFS), changes under `/persist` take effect immediately without running `rpi-persist-save`:
 
 ```bash
+ssh -p 2222 -t root@192.168.1.14 "rpi-onboard"
+```
+
+Configure these three core files when prompted:
+1. **MQTT Monitor (`/persist/secrets/mqtt.env`)**: Point `MQTT_HOST=192.168.1.9` (the Kirkland Pi HA Mosquitto Keepalived VIP) and `MQTT_PORT=1883` (leave user/pass blank).
+2. **Restic Encryption Password (`/persist/secrets/restic-password`)**: Your Restic repository password.
+3. **Rclone Dropbox Config (`/persist/secrets/rclone.conf`)**: Your `[dropbox]` Rclone remote token for automated `04:00` backups to `rclone:dropbox:backups/kir-s26-ultra`.
+
+Restart telemetry after onboarding and verify secret status:
+```bash
+ssh -p 2222 root@192.168.1.14 "systemctl restart rpi-mqtt-monitor && rpi-onboard --check"
+```
+
+### 6. Restore or Initialize Container Appdata & Service Settings
+Container appdata lives in `/persist/docker/` (visible on the Podroid host at `/mnt/persist/nixos/persist/docker/`) and is included in nightly Restic backups.
+
+<details>
+<summary><b>Option A: Restore All Container Appdata from Restic Backup (Disaster Recovery)</b></summary>
+
+After finishing Step 5 (`restic-password` and `rclone.conf` configured), restore `/persist/docker` from your latest Dropbox snapshot:
+
+```bash
+ssh -p 2222 root@192.168.1.14 '
+  RCLONE_CONFIG=/persist/secrets/rclone.conf \
+    restic -r rclone:dropbox:backups/kir-s26-ultra \
+    --password-file /persist/secrets/restic-password --no-cache \
+    restore latest --target / --include /persist/docker
+  systemctl restart \
+    docker-autobrr docker-cleanuparr docker-prowlarr \
+    docker-seerr docker-smartthings-mqtt-bridge
+'
+```
+
+</details>
+
+<details>
+<summary><b>Option B: Fresh Appdata Directories & Per-Service Settings</b></summary>
+
+1. **Create persistent directories** with UID `1000:1000` ownership for non-root containers:
+   ```bash
+   ssh -p 2222 root@192.168.1.14 '
+     mkdir -p /persist/docker/{autobrr,cleanuparr,prowlarr,seerr,smartthings-mqtt-bridge}
+     chown -R 1000:1000 /persist/docker/{autobrr,cleanuparr,prowlarr,seerr}
+   '
+   ```
+
+2. **Service-by-service configuration**:
+   - **Homepage (`http://192.168.1.14:3001/`)** & **Dozzle Agent (`192.168.1.14:7007`)**: 100% declarative in Nix ([`modules/homepage.nix`](modules/homepage.nix) / [`modules/dozzle.nix`](modules/dozzle.nix)); no appdata setup required.
+   - **Autobrr (`http://192.168.1.14:7474/`)**: Stored in `/persist/docker/autobrr` (`autobrr.db`, `config.toml`). Configure indexers, IRC networks, and download client (`http://192.168.1.10:8081` for qBittorrent) in the Web UI.
+   - **Cleanuparr (`http://192.168.1.14:11011/`)**: Stored in `/persist/docker/cleanuparr`. Connect qBittorrent (`http://192.168.1.10:8081`), Sonarr (`http://192.168.1.10:8990`), and Radarr (`http://192.168.1.10:7878`) in the Web UI.
+   - **Prowlarr (`http://192.168.1.14:9696/`)**: Stored in `/persist/docker/prowlarr`.
+     - If migrating an existing `config.xml` from another host, ensure `<AllowedHosts>*</AllowedHosts>` (or `192.168.1.14`) is set so ASP.NET host filtering accepts LAN requests.
+     - Under **Settings -> Apps**, set **Prowlarr Server** to `http://192.168.1.14:9696` for Sonarr (`http://192.168.1.10:8990`) and Radarr (`http://192.168.1.10:7878`), then sync apps.
+     - Under **Settings -> Indexers -> FlareSolverr**, point the proxy to Unraid (`http://192.168.1.10:8191/`), as headless Chromium is too slow under QEMU TCG emulation.
+   - **Seerr (`http://192.168.1.14:6055/`)**: Stored in `/persist/docker/seerr` (maps host `:6055` -> container `:5055`). Connect Jellyfin (`192.168.1.10:8096`), Radarr (`192.168.1.10:7878`), and Sonarr (`192.168.1.10:8990`), and ensure SWAG's `jellyseerr.subdomain.conf` on both Kirkland Pis points `$upstream_app` to `192.168.1.14` (ports `6055`/`5055`).
+   - **SmartThings MQTT Bridge (`http://192.168.1.14:8765/health`)**: Connects declaratively to HA Mosquitto VIP `192.168.1.9:1883` (`hosts/kir-s26-ultra/default.nix`). Copy or authenticate `storage_state.json` at `/persist/docker/smartthings-mqtt-bridge/storage_state.json`, then restart `docker-smartthings-mqtt-bridge`.
+
+</details>
+
+### 7. Verify Services & Test Backups
+```bash
+ssh -p 2222 root@192.168.1.14 '
+  docker ps
+  rpi-services-status
+  systemctl start restic-backups-persist.service
+  journalctl -u restic-backups-persist.service -n 20 --no-pager
+  RCLONE_CONFIG=/persist/secrets/rclone.conf \
+    restic -r rclone:dropbox:backups/kir-s26-ultra \
+    --password-file /persist/secrets/restic-password --no-cache snapshots
+'
+```
+
+### 8. Deploying Future Updates
+After editing Nix configurations, build and live-activate updates over NixOS SSH port `2222` (`docker-rebuild.sh` detects the container target and automatically uses `switch` for zero-reboot activation; `podroid-bootstrap.sh` is only needed once on a fresh Podroid setup):
+
+```bash
+# Local repository:
 ./docker-rebuild.sh kir-s26-ultra
+
+# Or zero-repo Docker deployment:
+docker run --rm -it --net=host -e TARGET_IP=192.168.1.14 \
+  -v ~/.ssh:/root/.ssh:ro -v ${SSH_AUTH_SOCK:-/dev/null}:/ssh-agent:ro \
+  ghcr.io/willyzha/rpi-nix-builder:latest kir-s26-ultra switch
 ```
 
 ---

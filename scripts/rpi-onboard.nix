@@ -48,7 +48,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
     echo "================================================================"
     echo "Core Secrets:"
     check_secret "/persist/secrets/mqtt.env" "MQTT Credentials"
-    if [[ ! "$HOST" =~ ^(ott-pi|pi-remote) ]]; then
+    if [[ ! "$HOST" =~ ^(ott-pi|pi-remote|kir-s26-ultra|s26-ultra|podroid) ]]; then
       check_secret "/persist/secrets/swag.env" "SWAG Reverse Proxy"
     fi
     check_secret "/persist/secrets/restic-password" "Restic Encryption Password"
@@ -72,6 +72,9 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
         check_secret "/persist/secrets/wg0.conf" "WireGuard Client Config"
         check_secret "/persist/secrets/matter-hub.env" "Matter Hub Config"
         check_secret "/persist/secrets/wyze-bridge.env" "Wyze Bridge Config"
+        ;;
+      kir-s26-ultra|s26-ultra|podroid)
+        check_secret "/persist/docker/smartthings-mqtt-bridge/storage_state.json" "SmartThings Bridge Session"
         ;;
     esac
     echo "================================================================"
@@ -177,8 +180,8 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
     prompt_file "/persist/secrets/mqtt.env" "MQTT Telemetry Monitor Credentials" "MQTT_HOST=192.168.1.X\nMQTT_PORT=1883\nMQTT_USER=\nMQTT_PASS=\n"
   fi
   
-  # SWAG Reverse Proxy (Kirkland cluster only)
-  if [[ ! "$HOST" =~ ^(ott-pi|pi-remote) ]]; then
+  # SWAG Reverse Proxy (Kirkland Pis only)
+  if [[ ! "$HOST" =~ ^(ott-pi|pi-remote|kir-s26-ultra|s26-ultra|podroid) ]]; then
     run_wizard "/persist/secrets/swag.env" "rpi-set-swag" "SWAG Reverse Proxy Setup"
   fi
   
@@ -215,6 +218,10 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
       run_wizard "/persist/secrets/matter-hub.env" "rpi-set-matter-hub" "Home Assistant Matter Hub Setup"
       prompt_file "/persist/secrets/wyze-bridge.env" "Wyze Bridge Config" "WYZE_EMAIL=\nWYZE_PASSWORD=\nAPI_ID=\nAPI_KEY=\n"
       ;;
+    kir-s26-ultra|s26-ultra|podroid)
+      echo "  [i] Container appdata lives directly under /persist/docker/{autobrr,cleanuparr,prowlarr,seerr,smartthings-mqtt-bridge}."
+      echo "  [i] Place SmartThings storage_state.json at /persist/docker/smartthings-mqtt-bridge/storage_state.json."
+      ;;
     *)
       echo "No specific secrets configured for unknown node: $HOST"
       ;;
@@ -222,8 +229,12 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
 
   echo ""
   echo "==> Phase 3: Finalizing Setup"
-  echo "Saving all changes to physical SD card..."
-  rpi-persist-save
+  if mountpoint -q /persist-raw; then
+    echo "Saving all changes to physical SD card..."
+    rpi-persist-save
+  else
+    echo "Direct persistent storage detected (/persist); no overlay commit required."
+  fi
   
   echo "Restoring read-only mounts..."
   sync
