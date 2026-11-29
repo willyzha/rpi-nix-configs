@@ -325,7 +325,7 @@ EOF
 
             if [ ! -f "$TMP_PERSIST/secrets/espresense-tracker.env" ]; then
               cat <<'EOF' > "$TMP_PERSIST/secrets/espresense-tracker.env"
-MQTT_HOST=192.168.1.10
+MQTT_HOST=192.168.1.9
 MQTT_PORT=1883
 MQTT_USER=
 MQTT_PASSWORD=

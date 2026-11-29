@@ -149,7 +149,7 @@
   # ESPresense Simple Tracker
   services.espresense-tracker = {
     enable = true;
-    mqttHost = "192.168.1.10";
+    mqttHost = "192.168.1.9";
     envFile = "/persist/secrets/espresense-tracker.env";
   };
 
