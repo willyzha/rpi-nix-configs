@@ -186,6 +186,55 @@ let
     []
   '';
 
+  customCss = ''
+    /* Visually distinguish clickable Web UI cards (with href -> <a>) from status-only cards (<div>) */
+    .service-card:has(a.service-title-text) {
+      border-left: 3px solid rgba(56, 189, 248, 0.7);
+      cursor: pointer;
+    }
+
+    .service-card:has(a.service-title-text):hover {
+      border-left-color: rgb(56, 189, 248);
+    }
+
+    a.service-title-text::after {
+      content: "\2197";
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      align-self: flex-end;
+      flex-shrink: 0;
+      margin: 0 0.4rem 0.35rem 0.25rem;
+      padding: 0 0.35rem;
+      height: 1.25rem;
+      font-size: 0.75rem;
+      line-height: 1;
+      font-weight: 600;
+      color: rgba(186, 230, 253, 0.9);
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 0.375rem;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .service-card:hover a.service-title-text::after {
+      background: rgba(56, 189, 248, 0.28);
+      border-color: rgba(56, 189, 248, 0.7);
+      color: rgb(224, 242, 254);
+    }
+
+    /* Keep status-only cards aligned cleanly without misleading hover highlight */
+    .service-card:not(:has(a.service-title-text)) {
+      border-left: 3px solid rgba(148, 163, 184, 0.18);
+      cursor: default;
+    }
+
+    .service-card:not(:has(a.service-title-text)):hover {
+      background-color: rgba(255, 255, 255, 0.05) !important;
+      color: inherit !important;
+    }
+  '';
+
   homepageConfigDir = pkgs.runCommand "homepage-config" { } ''
     mkdir -p "$out/logs"
     cat <<'EOF' > "$out/settings.yaml"
@@ -200,7 +249,9 @@ let
     cat <<'EOF' > "$out/bookmarks.yaml"
     ${bookmarksYaml}
     EOF
-    : > "$out/custom.css"
+    cat <<'EOF' > "$out/custom.css"
+    ${customCss}
+    EOF
     : > "$out/custom.js"
     printf -- '---\n' > "$out/docker.yaml"
     printf -- '---\n' > "$out/kubernetes.yaml"
