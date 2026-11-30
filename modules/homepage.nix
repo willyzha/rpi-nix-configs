@@ -19,7 +19,7 @@ let
         columns: 2
       kir-pi-primary (192.168.1.11):
         style: row
-        columns: 3
+        columns: 2
       kir-pi-secondary (192.168.1.12):
         style: row
         columns: 2
@@ -47,10 +47,6 @@ let
             href: http://192.168.1.11:8080/health
             siteMonitor: http://192.168.1.11:8080/health
             description: CyberPower UPS Wake-on-LAN monitor
-        - SWAG Reverse Proxy (VIP):
-            icon: nginx-proxy-manager.png
-            href: https://192.168.1.9
-            description: Highly available Keepalived VIP reverse proxy
 
     - kir-pi-secondary (192.168.1.12):
         - AdGuard Home (Secondary):
