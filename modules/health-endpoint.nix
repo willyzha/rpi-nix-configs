@@ -5,12 +5,14 @@ let
     flakeIgnore = [ "E501" ];
   } ''
     import http.server
+    import json
     import re
     import socket
     import subprocess
     from urllib.parse import urlparse
 
     SYSTEMCTL = "${pkgs.systemd}/bin/systemctl"
+    IP_CMD = "${pkgs.iproute2}/bin/ip"
     UNIT_RE = re.compile(r"^[A-Za-z0-9._@-]{1,64}$")
 
 
@@ -49,9 +51,56 @@ let
             return False, f"tcp:{port}: closed"
 
 
+    def get_lan_ip() -> str:
+        try:
+            out = subprocess.run(
+                [IP_CMD, "-4", "-o", "addr", "show", "scope", "global"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+                check=False,
+            ).stdout
+        except OSError:
+            return "unknown"
+        skip_prefixes = ("vrrp", "docker", "br-", "veth", "tailscale", "wg")
+        fallback = ""
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) < 4:
+                continue
+            iface = parts[1]
+            addr = parts[3].split("/")[0]
+            if iface.startswith(skip_prefixes):
+                continue
+            if iface.startswith(("eth", "end", "enp")):
+                return addr
+            if not fallback:
+                fallback = addr
+        return fallback or "unknown"
+
+
+    def get_vip_info() -> dict:
+        return {
+            "host": socket.gethostname(),
+            "ip": get_lan_ip(),
+            "vip": "192.168.1.9",
+        }
+
+
     class HealthHandler(http.server.BaseHTTPRequestHandler):
         def _respond(self, send_body: bool) -> None:
             path = urlparse(self.path).path.rstrip("/")
+            if path == "/vip":
+                body = (json.dumps(get_vip_info()) + "\n").encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if send_body:
+                    self.wfile.write(body)
+                return
             if path.startswith("/unit/"):
                 ok, msg = check_unit(path[len("/unit/"):])
             elif path.startswith("/tcp/"):

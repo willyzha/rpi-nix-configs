@@ -38,11 +38,33 @@ let
         - SWAG Reverse Proxy (HA VIP):
             icon: nginx-proxy-manager.png
             siteMonitor: http://192.168.1.9:9199/tcp/443
-            description: Keepalived VIP 192.168.1.9:443
+            description: Reverse proxy (VIP 192.168.1.9:443)
+            widget:
+              type: customapi
+              url: http://192.168.1.9:9199/vip
+              refreshInterval: 10000
+              mappings:
+                - field: host
+                  label: Active Node
+                  format: text
+                - field: ip
+                  label: Node IP
+                  format: text
         - Mosquitto MQTT (HA VIP):
             icon: mosquitto.png
             siteMonitor: http://192.168.1.9:9199/tcp/1883
-            description: Keepalived VIP 192.168.1.9:1883
+            description: MQTT broker (VIP 192.168.1.9:1883)
+            widget:
+              type: customapi
+              url: http://192.168.1.9:9199/vip
+              refreshInterval: 10000
+              mappings:
+                - field: host
+                  label: Active Node
+                  format: text
+                - field: ip
+                  label: Node IP
+                  format: text
 
     - kir-pi-primary (192.168.1.11):
         - AdGuard Home (Primary):
