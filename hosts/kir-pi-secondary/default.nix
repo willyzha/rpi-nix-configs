@@ -11,6 +11,7 @@
     ../../modules/cloudflare-ddns.nix
     ../../modules/dozzle.nix
     ../../modules/mosquitto.nix
+    ../../modules/health-endpoint.nix
   ];
 
   networking = {

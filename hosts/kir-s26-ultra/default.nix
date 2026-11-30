@@ -6,6 +6,7 @@
     ../../modules/podroid-container.nix
     ../../modules/dozzle.nix
     ../../modules/homepage.nix
+    ../../modules/health-endpoint.nix
   ];
 
   networking.hostName = "kir-s26-ultra";

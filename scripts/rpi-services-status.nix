@@ -25,6 +25,7 @@ pkgs.writeShellScriptBin "rpi-services-status" ''
     "espresense-tracker"
     "wireguard-wg0"
     "wg-quick-wg0"
+    "rpi-health-endpoint"
   )
 
   for candidate in "''${CANDIDATES[@]}"; do

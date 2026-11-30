@@ -14,27 +14,35 @@ let
     headerStyle: clean
     statusStyle: dot
     layout:
-      Cluster Observability:
-        style: row
-        columns: 2
-      kir-pi-primary (192.168.1.11):
-        style: row
-        columns: 2
-      kir-pi-secondary (192.168.1.12):
-        style: row
-        columns: 2
-      kir-s26-ultra (192.168.1.14):
+      Cluster HA & Observability:
         style: row
         columns: 3
+      kir-pi-primary (192.168.1.11):
+        style: row
+        columns: 4
+      kir-pi-secondary (192.168.1.12):
+        style: row
+        columns: 4
+      kir-s26-ultra (192.168.1.14):
+        style: row
+        columns: 4
   '';
 
   servicesYaml = ''
-    - Cluster Observability:
+    - Cluster HA & Observability:
         - Dozzle (All Container Logs):
             icon: dozzle.png
             href: http://192.168.1.11:8088
             siteMonitor: http://192.168.1.11:8088
             description: Live logs for kir-pi-primary, kir-pi-secondary, and kir-s26-ultra
+        - SWAG Reverse Proxy (HA VIP):
+            icon: nginx-proxy-manager.png
+            siteMonitor: http://192.168.1.9:9199/tcp/443
+            description: Keepalived VIP 192.168.1.9:443
+        - Mosquitto MQTT (HA VIP):
+            icon: mosquitto.png
+            siteMonitor: http://192.168.1.9:9199/tcp/1883
+            description: Keepalived VIP 192.168.1.9:1883
 
     - kir-pi-primary (192.168.1.11):
         - AdGuard Home (Primary):
@@ -47,6 +55,38 @@ let
             href: http://192.168.1.11:8080/health
             siteMonitor: http://192.168.1.11:8080/health
             description: CyberPower UPS Wake-on-LAN monitor
+        - NUT UPS Server:
+            icon: mdi-battery-heart-variant
+            siteMonitor: http://192.168.1.11:9199/tcp/3493
+            description: CyberPower UPS daemon (port 3493)
+        - Mosquitto (Primary):
+            icon: mosquitto.png
+            siteMonitor: http://192.168.1.11:9199/unit/mosquitto
+            description: Native MQTT broker (port 1883)
+        - SWAG (Primary):
+            icon: nginx-proxy-manager.png
+            siteMonitor: http://192.168.1.11:9199/unit/docker-swag
+            description: Nginx reverse proxy container
+        - Keepalived (Primary):
+            icon: mdi-lan-connect
+            siteMonitor: http://192.168.1.11:9199/unit/keepalived
+            description: VRRP failover (priority 105)
+        - Tailscale (Primary):
+            icon: tailscale.png
+            siteMonitor: http://192.168.1.11:9199/unit/tailscaled
+            description: Subnet router & exit node
+        - ESPresense Tracker:
+            icon: mdi-bluetooth
+            siteMonitor: http://192.168.1.11:9199/unit/espresense-tracker
+            description: BLE presence tracker to MQTT
+        - Cloudflare DDNS (Primary):
+            icon: cloudflare.png
+            siteMonitor: http://192.168.1.11:9199/unit/cloudflare-dyndns.timer
+            description: WAN DNS updater timer
+        - Restic Backup (Primary):
+            icon: mdi-backup-restore
+            siteMonitor: http://192.168.1.11:9199/unit/restic-backups-persist.timer
+            description: Daily Dropbox backup timer
 
     - kir-pi-secondary (192.168.1.12):
         - AdGuard Home (Secondary):
@@ -59,6 +99,38 @@ let
             href: http://192.168.1.12:8482
             siteMonitor: http://192.168.1.12:8482
             description: Matter bridge to Apple/Google/Alexa
+        - WireGuard VPN:
+            icon: wireguard.png
+            siteMonitor: http://192.168.1.12:9199/unit/wireguard-wg0.target
+            description: Kernel VPN server (UDP 51821)
+        - Mosquitto (Secondary):
+            icon: mosquitto.png
+            siteMonitor: http://192.168.1.12:9199/unit/mosquitto
+            description: Native MQTT failover broker
+        - SWAG (Secondary):
+            icon: nginx-proxy-manager.png
+            siteMonitor: http://192.168.1.12:9199/unit/docker-swag
+            description: Failover Nginx reverse proxy
+        - Keepalived (Secondary):
+            icon: mdi-lan-connect
+            siteMonitor: http://192.168.1.12:9199/unit/keepalived
+            description: VRRP failover (priority 100)
+        - Tailscale (Secondary):
+            icon: tailscale.png
+            siteMonitor: http://192.168.1.12:9199/unit/tailscaled
+            description: Subnet router & exit node
+        - Cloudflare DDNS (Secondary):
+            icon: cloudflare.png
+            siteMonitor: http://192.168.1.12:9199/unit/cloudflare-dyndns.timer
+            description: Redundant WAN DNS updater timer
+        - Dozzle Agent (Secondary):
+            icon: dozzle.png
+            siteMonitor: http://192.168.1.12:9199/unit/docker-dozzle-agent
+            description: Container log agent (port 7007)
+        - Restic Backup (Secondary):
+            icon: mdi-backup-restore
+            siteMonitor: http://192.168.1.12:9199/unit/restic-backups-persist.timer
+            description: Daily Dropbox backup timer
 
     - kir-s26-ultra (192.168.1.14):
         - Cleanuparr:
@@ -74,18 +146,30 @@ let
         - Prowlarr:
             icon: prowlarr.png
             href: http://192.168.1.14:9696
-            siteMonitor: http://192.168.1.14:9696
+            siteMonitor: http://192.168.1.14:9696/ping
             description: Indexer manager
         - Seerr:
             icon: overseerr.png
             href: http://192.168.1.14:6055
-            siteMonitor: http://192.168.1.14:6055
+            siteMonitor: http://192.168.1.14:6055/api/v1/status
             description: Media requests
         - SmartThings Bridge:
             icon: mdi-home-automation
             href: http://192.168.1.14:8765/health
             siteMonitor: http://192.168.1.14:8765/health
             description: SmartThings MQTT bridge
+        - Tailscale (S26 Ultra):
+            icon: tailscale.png
+            siteMonitor: http://127.0.0.1:9199/unit/tailscaled
+            description: Mesh VPN daemon
+        - Dozzle Agent (S26 Ultra):
+            icon: dozzle.png
+            siteMonitor: http://127.0.0.1:9199/unit/docker-dozzle-agent
+            description: Container log agent (port 7007)
+        - Restic Backup (S26 Ultra):
+            icon: mdi-backup-restore
+            siteMonitor: http://127.0.0.1:9199/unit/restic-backups-persist.timer
+            description: Daily Dropbox backup timer
   '';
 
   widgetsYaml = ''
