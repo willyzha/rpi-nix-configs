@@ -58,7 +58,6 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
   - [**Restic Backup**](https://restic.net/): Automated daily snapshot backup of `/persist` (including `/persist/docker` container appdata) and `/var/lib/tailscale` to Dropbox via Rclone backend (`04:00` daily timer).
 - **Docker Containers** (via Podroid host Docker passthrough `/mnt/docker.sock` -> `/run/docker.sock`):
   - [**Autobrr**](https://autobrr.com/): Release automation and IRC/RSS announcer monitoring (Port `7474`).
-  - [**Cleanuparr**](https://github.com/Cleanuparr/Cleanuparr): Automated stalled/failed download cleaner for qBittorrent/Sonarr/Radarr (Port `11011`).
   - [**Dozzle Agent**](https://dozzle.dev/): Lightweight log streaming agent connected by `kir-pi-primary` Dozzle Hub (Port `7007`).
   - [**Homepage**](https://gethomepage.dev/): Read-only declarative homelab dashboard linking all cluster services (Port `3001`).
   - [**Prowlarr**](https://prowlarr.com/): Indexer manager and tracker proxy syncing to Sonarr/Radarr (Port `9696`).
@@ -445,7 +444,6 @@ ssh -p 9922 root@192.168.1.14 '
 7474 7474 tcp
 8765 8765 tcp
 9696 9696 tcp
-11011 11011 tcp
 EOF
   while read -r h g proto _; do
     /usr/local/bin/podroid-forward add "$h" "$g" "$proto"
@@ -494,7 +492,7 @@ ssh -p 2222 root@192.168.1.14 '
     --password-file /persist/secrets/restic-password --no-cache \
     restore latest --target / --include /persist/docker
   systemctl restart \
-    docker-autobrr docker-cleanuparr docker-prowlarr \
+    docker-autobrr docker-prowlarr \
     docker-seerr docker-smartthings-mqtt-bridge
 '
 ```
@@ -507,15 +505,14 @@ ssh -p 2222 root@192.168.1.14 '
 1. **Create persistent directories** with UID `1000:1000` ownership for non-root containers:
    ```bash
    ssh -p 2222 root@192.168.1.14 '
-     mkdir -p /persist/docker/{autobrr,cleanuparr,prowlarr,seerr,smartthings-mqtt-bridge}
-     chown -R 1000:1000 /persist/docker/{autobrr,cleanuparr,prowlarr,seerr}
+     mkdir -p /persist/docker/{autobrr,prowlarr,seerr,smartthings-mqtt-bridge}
+     chown -R 1000:1000 /persist/docker/{autobrr,prowlarr,seerr}
    '
    ```
 
 2. **Service-by-service configuration**:
    - **Homepage (`http://192.168.1.14:3001/`)** & **Dozzle Agent (`192.168.1.14:7007`)**: 100% declarative in Nix ([`modules/homepage.nix`](modules/homepage.nix) / [`modules/dozzle.nix`](modules/dozzle.nix)); no appdata setup required.
    - **Autobrr (`http://192.168.1.14:7474/`)**: Stored in `/persist/docker/autobrr` (`autobrr.db`, `config.toml`). Configure indexers, IRC networks, and download client (`http://192.168.1.10:8081` for qBittorrent) in the Web UI.
-   - **Cleanuparr (`http://192.168.1.14:11011/`)**: Stored in `/persist/docker/cleanuparr`. Connect qBittorrent (`http://192.168.1.10:8081`), Sonarr (`http://192.168.1.10:8990`), and Radarr (`http://192.168.1.10:7878`) in the Web UI.
    - **Prowlarr (`http://192.168.1.14:9696/`)**: Stored in `/persist/docker/prowlarr`.
      - If migrating an existing `config.xml` from another host, ensure `<AllowedHosts>*</AllowedHosts>` (or `192.168.1.14`) is set so ASP.NET host filtering accepts LAN requests.
      - Under **Settings -> Apps**, set **Prowlarr Server** to `http://192.168.1.14:9696` for Sonarr (`http://192.168.1.10:8990`) and Radarr (`http://192.168.1.10:7878`), then sync apps.

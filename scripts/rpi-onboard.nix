@@ -219,7 +219,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
       prompt_file "/persist/secrets/wyze-bridge.env" "Wyze Bridge Config" "WYZE_EMAIL=\nWYZE_PASSWORD=\nAPI_ID=\nAPI_KEY=\n"
       ;;
     kir-s26-ultra|s26-ultra|podroid)
-      echo "  [i] Container appdata lives directly under /persist/docker/{autobrr,cleanuparr,prowlarr,seerr,smartthings-mqtt-bridge}."
+      echo "  [i] Container appdata lives directly under /persist/docker/{autobrr,prowlarr,seerr,smartthings-mqtt-bridge}."
       echo "  [i] Place SmartThings storage_state.json at /persist/docker/smartthings-mqtt-bridge/storage_state.json."
       ;;
     *)

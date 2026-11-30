@@ -66,7 +66,7 @@
   # Ensure persistent directories exist on first boot / activation
   # Note: /persist maps to /mnt/persist/nixos/persist on Podroid's Alpine host.
   system.activationScripts.initPodroidPersist = lib.stringAfter [ "var" ] ''
-    mkdir -p /persist/secrets /persist/etc/ssh /persist/docker/cleanuparr
+    mkdir -p /persist/secrets /persist/etc/ssh /persist/docker
     chmod 700 /persist/secrets
   '';
 }

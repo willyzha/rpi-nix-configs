@@ -44,7 +44,6 @@
     ];
     exclude = [
       "/persist/var/cache"
-      "/persist/docker/cleanuparr/logs"
       "/persist/docker/prowlarr/logs"
       "/persist/docker/prowlarr/Backups"
       "/persist/docker/prowlarr/logs.db"
@@ -60,26 +59,6 @@
   # /persist resides at /mnt/persist/nixos/persist.
   # ---------------------------------------------------------------------------
   virtualisation.oci-containers.containers = {
-    cleanuparr = {
-      image = "ghcr.io/cleanuparr/cleanuparr:latest";
-      autoStart = true;
-      log-driver = "json-file";
-      ports = [ "11011:11011" ];
-      environment = {
-        PUID = "1000";
-        PGID = "1000";
-        UMASK = "022";
-        TZ = "America/Los_Angeles";
-      };
-      volumes = [
-        "/mnt/persist/nixos/persist/docker/cleanuparr:/config"
-      ];
-      extraOptions = [
-        "--log-opt=max-size=5m"
-        "--log-opt=max-file=2"
-      ];
-    };
-
     autobrr = {
       image = "ghcr.io/autobrr/autobrr:latest";
       autoStart = true;

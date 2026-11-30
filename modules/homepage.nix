@@ -155,11 +155,6 @@ let
             description: Daily Dropbox backup timer
 
     - kir-s26-ultra (192.168.1.14):
-        - Cleanuparr:
-            icon: mdi-broom
-            href: http://192.168.1.14:11011
-            siteMonitor: http://192.168.1.14:11011
-            description: Automated download queue cleaner
         - Autobrr:
             icon: autobrr.png
             href: http://192.168.1.14:7474

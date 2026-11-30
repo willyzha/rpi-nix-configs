@@ -214,7 +214,7 @@ for host in "${TARGET_HOSTS[@]}"; do
   # Check host-specific units
   case "$host" in
     kir-s26-ultra|s26-ultra|podroid)
-      S26_UNITS=("tailscaled.service" "sshd.service" "rpi-mqtt-monitor.service" "rpi-health-endpoint.service" "restic-backups-persist.timer" "docker-cleanuparr.service" "docker-dozzle-agent.service" "docker-autobrr.service" "docker-prowlarr.service" "docker-seerr.service" "docker-smartthings-mqtt-bridge.service" "docker-homepage.service")
+      S26_UNITS=("tailscaled.service" "sshd.service" "rpi-mqtt-monitor.service" "rpi-health-endpoint.service" "restic-backups-persist.timer" "docker-dozzle-agent.service" "docker-autobrr.service" "docker-prowlarr.service" "docker-seerr.service" "docker-smartthings-mqtt-bridge.service" "docker-homepage.service")
       for u in "${S26_UNITS[@]}"; do
         if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
           echo -e "    ${RED}ERROR: Podroid unit '${u}' not found in ${host} systemd configuration!${NC}" >&2
