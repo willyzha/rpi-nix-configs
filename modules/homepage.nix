@@ -26,9 +26,6 @@ let
       kir-s26-ultra (192.168.1.14):
         style: row
         columns: 3
-      Unraid (192.168.1.10):
-        style: row
-        columns: 4
   '';
 
   servicesYaml = ''
@@ -93,53 +90,6 @@ let
             href: http://192.168.1.14:8765/health
             siteMonitor: http://192.168.1.14:8765/health
             description: SmartThings MQTT bridge
-
-    - Unraid (192.168.1.10):
-        - Unraid Web UI:
-            icon: unraid.png
-            href: http://192.168.1.10
-            siteMonitor: http://192.168.1.10
-            description: Unraid NAS & Docker host
-        - Home Assistant:
-            icon: home-assistant.png
-            href: http://192.168.1.10:8123
-            siteMonitor: http://192.168.1.10:8123
-            description: Smart home automation
-        - Jellyfin:
-            icon: jellyfin.png
-            href: http://192.168.1.10:8096
-            siteMonitor: http://192.168.1.10:8096
-            description: Media server
-        - Immich:
-            icon: immich.png
-            href: http://192.168.1.10:8080
-            siteMonitor: http://192.168.1.10:8080
-            description: Photo & video backup
-        - Frigate:
-            icon: frigate.png
-            href: http://192.168.1.10:8971
-            siteMonitor: http://192.168.1.10:8971
-            description: Camera NVR & detection
-        - Sonarr:
-            icon: sonarr.png
-            href: http://192.168.1.10:8990
-            siteMonitor: http://192.168.1.10:8990
-            description: TV shows
-        - Radarr:
-            icon: radarr.png
-            href: http://192.168.1.10:7878
-            siteMonitor: http://192.168.1.10:7878
-            description: Movies
-        - qBittorrent:
-            icon: qbittorrent.png
-            href: http://192.168.1.10:8081
-            siteMonitor: http://192.168.1.10:8081
-            description: Download client
-        - FlareSolverr:
-            icon: mdi-shield-check
-            href: http://192.168.1.10:8191
-            siteMonitor: http://192.168.1.10:8191
-            description: Cloudflare challenge proxy
   '';
 
   widgetsYaml = ''
