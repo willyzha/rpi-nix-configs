@@ -101,6 +101,10 @@ EOF
       # Purge VRRP sensor if Keepalived is not enabled on this host
       $PUB -r -t "homeassistant/sensor/${nodeId}/vrrp_status/config" -n 2>/dev/null || true
       ''}
+      if [ ! -f /sys/class/thermal/thermal_zone0/temp ]; then
+        # Purge CPU temperature sensor on hosts without a thermal sysfs interface (e.g. Podroid VM)
+        $PUB -r -t "homeassistant/sensor/${nodeId}/cpu_temperature/config" -n 2>/dev/null || true
+      fi
     }
 
     publish_all_discovery() {
@@ -160,7 +164,8 @@ EOF
 )"
 
       # CPU Temperature Sensor
-      publish_discovery "sensor" "cpu_temperature" "$(cat <<EOF
+      if [ -f /sys/class/thermal/thermal_zone0/temp ]; then
+        publish_discovery "sensor" "cpu_temperature" "$(cat <<EOF
 {
   "name": "CPU Temperature",
   "unique_id": "${nodeId}_cpu_temperature",
@@ -175,6 +180,7 @@ EOF
 }
 EOF
 )"
+      fi
 
       # Last Boot Timestamp Sensor
       publish_discovery "sensor" "last_boot" "$(cat <<EOF
@@ -487,7 +493,7 @@ EOF
       if [ -f /sys/class/thermal/thermal_zone0/temp ]; then
         CPU_TEMP=$(awk '{printf "%.1f", $1 / 1000}' /sys/class/thermal/thermal_zone0/temp)
       else
-        CPU_TEMP="0.0"
+        CPU_TEMP="null"
       fi
 
       # Boot timestamp (ISO 8601 UTC)
@@ -553,7 +559,7 @@ EOF
           memory_usage: ($mem | tonumber),
           memory_used_mb: ($mem_used | tonumber),
           memory_total_mb: ($mem_total | tonumber),
-          cpu_temperature: ($temp | tonumber),
+          cpu_temperature: (if $temp == "null" then null else ($temp | tonumber) end),
           uptime_seconds: ($uptime | tonumber),
           last_boot: (if $boot == "null" then null else $boot end),
           last_backup: (if $backup == "null" then null else $backup end),
