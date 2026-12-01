@@ -65,6 +65,18 @@
           ];
         };
 
+        # Google Pixel 9 Pro (Podroid AVF NixOS System Container - 192.168.1.15:2222)
+        kir-pixel9-pro = nixpkgs.lib.nixosSystem {
+          inherit system;
+          modules = [
+            { nixpkgs.overlays = [ tailscaleOverlay ]; }
+            ./hosts/kir-pixel9-pro/default.nix
+            ({ ... }: {
+              system.configurationRevision = self.rev or self.dirtyRev or null;
+            })
+          ];
+        };
+
         # Legacy aliases for seamless backwards-compatible deployments
         pi-primary = self.nixosConfigurations.kir-pi-primary;
         pi-secondary = self.nixosConfigurations.kir-pi-secondary;
@@ -72,6 +84,7 @@
         pi-remote = self.nixosConfigurations.ott-pi-primary;
         s26-ultra = self.nixosConfigurations.kir-s26-ultra;
         podroid = self.nixosConfigurations.kir-s26-ultra;
+        pixel9-pro = self.nixosConfigurations.kir-pixel9-pro;
       };
 
       # Direct image package shortcuts for easy building

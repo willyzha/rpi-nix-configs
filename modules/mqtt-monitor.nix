@@ -8,6 +8,7 @@ let
     else if hostName == "kir-pi-secondary" || hostName == "pi-secondary" then "Pi Secondary"
     else if hostName == "ott-pi-primary" || hostName == "ott-pi" || hostName == "pi-remote" then "Ott Pi Primary"
     else if hostName == "kir-s26-ultra" || hostName == "s26-ultra" || hostName == "podroid" then "Samsung S26 Ultra"
+    else if hostName == "kir-pixel9-pro" || hostName == "pixel9-pro" then "Google Pixel 9 Pro"
     else hostName;
   hasKeepalived = config.services ? keepalived && config.services.keepalived.enable;
   hardwareModel =
@@ -15,6 +16,8 @@ let
     then "Raspberry Pi 4 Model B"
     else if hostName == "kir-s26-ultra" || hostName == "s26-ultra" || hostName == "podroid"
     then "Samsung Galaxy S26 Ultra (Podroid)"
+    else if hostName == "kir-pixel9-pro" || hostName == "pixel9-pro"
+    then "Google Pixel 9 Pro (Podroid AVF)"
     else "Raspberry Pi 3 Model B";
   stateTopic = "rpi/${hostName}/state";
   availTopic = "rpi/${hostName}/availability";

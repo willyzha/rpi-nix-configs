@@ -54,6 +54,10 @@ resolve_host_to_ip() {
       echo "192.168.1.14"
       return 0
       ;;
+    kir-pixel9-pro|pixel9-pro)
+      echo "192.168.1.15"
+      return 0
+      ;;
   esac
 
   local ip=""
@@ -126,7 +130,7 @@ if [ "$IS_LOCAL_ACTION" = "false" ] && [ "$#" -gt 0 ]; then
 fi
 
 # Execute rebuild service inside container
-if [[ "${TARGET_IP:-}" == "192.168.1.14" ]] && [ -z "${TARGET_PORT:-}" ]; then
+if [[ "${TARGET_IP:-}" == "192.168.1.14" || "${TARGET_IP:-}" == "192.168.1.15" ]] && [ -z "${TARGET_PORT:-}" ]; then
   export TARGET_PORT="2222"
 fi
 exec $COMPOSE_CMD run --rm rebuild "$@"

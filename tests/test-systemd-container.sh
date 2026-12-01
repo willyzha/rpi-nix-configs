@@ -18,7 +18,7 @@ YELLOW=$'\033[1;33m'
 RED=$'\033[0;31m'
 NC=$'\033[0m'
 
-TARGET_HOSTS=("ott-pi-primary" "kir-pi-primary" "kir-pi-secondary" "kir-s26-ultra")
+TARGET_HOSTS=("ott-pi-primary" "kir-pi-primary" "kir-pi-secondary" "kir-s26-ultra" "kir-pixel9-pro")
 if [ "$#" -gt 0 ]; then
   TARGET_HOSTS=("$@")
 fi
@@ -201,7 +201,7 @@ for host in "${TARGET_HOSTS[@]}"; do
     fi
   done
 
-  if [[ "$host" != "kir-s26-ultra" && "$host" != "s26-ultra" && "$host" != "podroid" ]]; then
+  if [[ "$host" != "kir-s26-ultra" && "$host" != "s26-ultra" && "$host" != "podroid" && "$host" != "kir-pixel9-pro" && "$host" != "pixel9-pro" ]]; then
     PI_UNITS=("adguardhome.service" "rpi-mqtt-monitor.service" "init-persist.service")
     for u in "${PI_UNITS[@]}"; do
       if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
@@ -222,6 +222,15 @@ for host in "${TARGET_HOSTS[@]}"; do
         fi
       done
       ;;
+    kir-pixel9-pro|pixel9-pro)
+      PIXEL_UNITS=("tailscaled.service" "sshd.service" "rpi-mqtt-monitor.service" "rpi-health-endpoint.service" "mdns-relay.service" "tailscale-lan-route-fix.service" "restic-backups-persist.timer" "docker-dozzle-agent.service" "docker-homeassistant.service" "docker-homeassistant-ottawa.service" "docker-3x-ui.service")
+      for u in "${PIXEL_UNITS[@]}"; do
+        if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
+          echo -e "    ${RED}ERROR: Pixel Podroid unit '${u}' not found in ${host} systemd configuration!${NC}" >&2
+          exit 1
+        fi
+      done
+      ;;
     ott-pi-primary|ott-pi|pi-remote)
       OTT_UNITS=("wg-quick-wg0.service" "mosquitto.service" "docker-matter-hub.service" "docker-wyze-bridge.service")
       for u in "${OTT_UNITS[@]}"; do
@@ -232,7 +241,7 @@ for host in "${TARGET_HOSTS[@]}"; do
       done
       ;;
     kir-pi-primary|pi-primary)
-      KIR_PRI_UNITS=("keepalived.service" "upsdrv.service" "upsd.service" "docker-swag.service" "docker-upswake.service" "cloudflare-dyndns.service" "docker-dozzle.service" "mosquitto.service" "rpi-health-endpoint.service")
+      KIR_PRI_UNITS=("keepalived.service" "upsdrv.service" "upsd.service" "docker-swag.service" "docker-upswake.service" "cloudflare-dyndns.service" "docker-dozzle.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service" "mdns-relay.service")
       for u in "${KIR_PRI_UNITS[@]}"; do
         if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
           echo -e "    ${RED}ERROR: Kirkland primary unit '${u}' not found in ${host} systemd configuration!${NC}" >&2
@@ -241,7 +250,7 @@ for host in "${TARGET_HOSTS[@]}"; do
       done
       ;;
     kir-pi-secondary|pi-secondary)
-      KIR_SEC_UNITS=("keepalived.service" "wireguard-wg0.service" "docker-swag.service" "cloudflare-dyndns.service" "docker-matter-hub.service" "docker-dozzle-agent.service" "mosquitto.service" "rpi-health-endpoint.service")
+      KIR_SEC_UNITS=("keepalived.service" "wireguard-wg0.service" "docker-swag.service" "cloudflare-dyndns.service" "docker-matter-hub.service" "docker-dozzle-agent.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service")
       for u in "${KIR_SEC_UNITS[@]}"; do
         if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
           echo -e "    ${RED}ERROR: Kirkland secondary unit '${u}' not found in ${host} systemd configuration!${NC}" >&2

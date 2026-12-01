@@ -5,6 +5,7 @@ let
   calendarTime =
     if hostName == "kir-pi-secondary" then "04:30"
     else if hostName == "kir-s26-ultra" then "04:00"
+    else if hostName == "kir-pixel9-pro" then "03:30"
     else "03:00";
 
   postBackupScript = pkgs.writeShellScript "restic-post-backup" ''

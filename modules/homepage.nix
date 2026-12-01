@@ -26,6 +26,9 @@ let
       kir-s26-ultra (192.168.1.14):
         style: row
         columns: 4
+      kir-pixel9-pro (192.168.1.15):
+        style: row
+        columns: 4
   '';
 
   servicesYaml = ''
@@ -34,7 +37,7 @@ let
             icon: dozzle.png
             href: http://192.168.1.11:8088
             siteMonitor: http://192.168.1.11:8088
-            description: Live logs for kir-pi-primary, kir-pi-secondary, and kir-s26-ultra
+            description: Live logs for kir-pi-primary, kir-pi-secondary, kir-s26-ultra, and kir-pixel9-pro
         - SWAG Reverse Proxy (HA VIP):
             icon: nginx-proxy-manager.png
             siteMonitor: http://192.168.1.9:9199/tcp/443
@@ -109,6 +112,14 @@ let
             icon: mdi-backup-restore
             siteMonitor: http://192.168.1.11:9199/unit/restic-backups-persist.timer
             description: Daily Dropbox backup timer
+        - Unraid WoL Proxy (Primary):
+            icon: mdi-power-standby
+            siteMonitor: http://192.168.1.11:9199/unit/unraid-wol-proxy
+            description: Auto-Wake Unraid on proxy access
+        - HomeKit mDNS Relay (LAN):
+            icon: mdi-apple
+            siteMonitor: http://192.168.1.11:9199/unit/mdns-relay
+            description: Multicast bridge to Pixel 9 Pro
 
     - kir-pi-secondary (192.168.1.12):
         - AdGuard Home (Secondary):
@@ -153,6 +164,10 @@ let
             icon: mdi-backup-restore
             siteMonitor: http://192.168.1.12:9199/unit/restic-backups-persist.timer
             description: Daily Dropbox backup timer
+        - Unraid WoL Proxy (Secondary):
+            icon: mdi-power-standby
+            siteMonitor: http://192.168.1.12:9199/unit/unraid-wol-proxy
+            description: HA standby Wake-on-LAN proxy
 
     - kir-s26-ultra (192.168.1.14):
         - Autobrr:
@@ -186,6 +201,38 @@ let
         - Restic Backup (S26 Ultra):
             icon: mdi-backup-restore
             siteMonitor: http://127.0.0.1:9199/unit/restic-backups-persist.timer
+            description: Daily Dropbox backup timer
+
+    - kir-pixel9-pro (192.168.1.15):
+        - Home Assistant (Kirkland):
+            icon: home-assistant.png
+            href: http://192.168.1.15:8123
+            siteMonitor: http://192.168.1.15:8123
+            description: Primary smart home hub
+        - Home Assistant (Ottawa):
+            icon: home-assistant.png
+            href: http://192.168.1.15:8124
+            siteMonitor: http://192.168.1.15:8124
+            description: Remote Ottawa smart home hub
+        - 3x-ui:
+            icon: mdi-shield-lock
+            siteMonitor: http://192.168.1.15:9199/unit/docker-3x-ui
+            description: Xray VPN panel & proxy
+        - Tailscale (Pixel 9 Pro):
+            icon: tailscale.png
+            siteMonitor: http://192.168.1.15:9199/unit/tailscaled
+            description: Ottawa subnet client
+        - HomeKit mDNS Relay:
+            icon: mdi-apple
+            siteMonitor: http://192.168.1.15:9199/unit/mdns-relay
+            description: Multicast bridge via kir-pi-primary
+        - Dozzle Agent (Pixel 9 Pro):
+            icon: dozzle.png
+            siteMonitor: http://192.168.1.15:9199/unit/docker-dozzle-agent
+            description: Container log agent (port 7007)
+        - Restic Backup (Pixel 9 Pro):
+            icon: mdi-backup-restore
+            siteMonitor: http://192.168.1.15:9199/unit/restic-backups-persist.timer
             description: Daily Dropbox backup timer
   '';
 

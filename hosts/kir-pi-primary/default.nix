@@ -13,6 +13,8 @@
     ../../modules/dozzle.nix
     ../../modules/mosquitto.nix
     ../../modules/health-endpoint.nix
+    ../../modules/unraid-wol-proxy.nix
+    ../../modules/mdns-relay.nix
   ];
 
   networking = {
@@ -121,7 +123,17 @@
     remoteAgents = [
       "192.168.1.12:7007"
       "192.168.1.14:7007"
+      "192.168.1.15:7007"
     ];
+  };
+
+  # 7. Automatic Unraid Wake-on-LAN Proxy & HomeKit mDNS Relay
+  services.unraid-wol-proxy.enable = true;
+  services.mdns-relay = {
+    enable = true;
+    role = "lan";
+    peerHost = "192.168.1.15";
+    relayPort = 5354;
   };
 
   # ---------------------------------------------------------------------------

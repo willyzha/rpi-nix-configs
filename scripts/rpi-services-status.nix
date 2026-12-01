@@ -26,6 +26,8 @@ pkgs.writeShellScriptBin "rpi-services-status" ''
     "wireguard-wg0"
     "wg-quick-wg0"
     "rpi-health-endpoint"
+    "unraid-wol-proxy"
+    "mdns-relay"
   )
 
   for candidate in "''${CANDIDATES[@]}"; do

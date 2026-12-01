@@ -12,6 +12,7 @@
     ../../modules/dozzle.nix
     ../../modules/mosquitto.nix
     ../../modules/health-endpoint.nix
+    ../../modules/unraid-wol-proxy.nix
   ];
 
   networking = {
@@ -118,6 +119,9 @@
     role = "agent";
     port = 7007;
   };
+
+  # 4. Automatic Unraid Wake-on-LAN Proxy (HA standby)
+  services.unraid-wol-proxy.enable = true;
 
   # ---------------------------------------------------------------------------
   # Docker Containers

@@ -48,7 +48,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
     echo "================================================================"
     echo "Core Secrets:"
     check_secret "/persist/secrets/mqtt.env" "MQTT Credentials"
-    if [[ ! "$HOST" =~ ^(ott-pi|pi-remote|kir-s26-ultra|s26-ultra|podroid) ]]; then
+    if [[ ! "$HOST" =~ ^(ott-pi|pi-remote|kir-s26-ultra|s26-ultra|podroid|kir-pixel9-pro|pixel9-pro) ]]; then
       check_secret "/persist/secrets/swag.env" "SWAG Reverse Proxy"
     fi
     check_secret "/persist/secrets/restic-password" "Restic Encryption Password"
@@ -75,6 +75,9 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
         ;;
       kir-s26-ultra|s26-ultra|podroid)
         check_secret "/persist/docker/smartthings-mqtt-bridge/storage_state.json" "SmartThings Bridge Session"
+        ;;
+      kir-pixel9-pro|pixel9-pro)
+        echo "  (Uses /persist/docker/{homeassistant,homeassistant-ottawa,3x-ui} appdata)"
         ;;
     esac
     echo "================================================================"
@@ -181,7 +184,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
   fi
   
   # SWAG Reverse Proxy (Kirkland Pis only)
-  if [[ ! "$HOST" =~ ^(ott-pi|pi-remote|kir-s26-ultra|s26-ultra|podroid) ]]; then
+  if [[ ! "$HOST" =~ ^(ott-pi|pi-remote|kir-s26-ultra|s26-ultra|podroid|kir-pixel9-pro|pixel9-pro) ]]; then
     run_wizard "/persist/secrets/swag.env" "rpi-set-swag" "SWAG Reverse Proxy Setup"
   fi
   
@@ -221,6 +224,9 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
     kir-s26-ultra|s26-ultra|podroid)
       echo "  [i] Container appdata lives directly under /persist/docker/{autobrr,prowlarr,seerr,smartthings-mqtt-bridge}."
       echo "  [i] Place SmartThings storage_state.json at /persist/docker/smartthings-mqtt-bridge/storage_state.json."
+      ;;
+    kir-pixel9-pro|pixel9-pro)
+      echo "  [i] Container appdata lives directly under /persist/docker/{homeassistant,homeassistant-ottawa,3x-ui}."
       ;;
     *)
       echo "No specific secrets configured for unknown node: $HOST"

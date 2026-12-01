@@ -186,7 +186,7 @@ if [ -S "/ssh-agent" ]; then
 fi
 
 if [ -z "$TARGET_PORT" ]; then
-  if [[ "$TARGET_IP" == "192.168.1.14" || "$TARGET_HOST" =~ ^(kir-s26-ultra|s26-ultra|podroid)$ ]]; then
+  if [[ "$TARGET_IP" == "192.168.1.14" || "$TARGET_IP" == "192.168.1.15" || "$TARGET_HOST" =~ ^(kir-s26-ultra|s26-ultra|podroid|kir-pixel9-pro|pixel9-pro)$ ]]; then
     TARGET_PORT="2222"
   else
     TARGET_PORT="22"
@@ -287,6 +287,7 @@ if [[ "$ACTION" != "build-only" && "$ACTION" != "build" && "$ACTION" != "image" 
     pi-secondary) DETECTED_CONFIG="kir-pi-secondary" ;;
     ott-pi|pi-remote) DETECTED_CONFIG="ott-pi-primary" ;;
     s26-ultra|podroid) DETECTED_CONFIG="kir-s26-ultra" ;;
+    pixel9-pro) DETECTED_CONFIG="kir-pixel9-pro" ;;
     *) DETECTED_CONFIG="$DETECTED_HOSTNAME" ;;
   esac
 
@@ -305,7 +306,7 @@ if [[ "$ACTION" != "build-only" && "$ACTION" != "build" && "$ACTION" != "image" 
   fi
 
   IS_CONTAINER=false
-  if ssh $SSH_OPTS -o BatchMode=yes "${TARGET_USER}@${TARGET_IP}" "test -f /.dockerenv" 2>/dev/null || [[ "$TARGET_HOST" =~ ^(kir-s26-ultra|s26-ultra|podroid)$ ]]; then
+  if ssh $SSH_OPTS -o BatchMode=yes "${TARGET_USER}@${TARGET_IP}" "test -f /.dockerenv" 2>/dev/null || [[ "$TARGET_HOST" =~ ^(kir-s26-ultra|s26-ultra|podroid|kir-pixel9-pro|pixel9-pro)$ ]]; then
     IS_CONTAINER=true
     if [ "$ACTION_EXPLICIT" = "false" ] && [ "$ACTION" = "boot" ]; then
       ACTION="switch"
@@ -439,6 +440,7 @@ if ! nix eval --extra-experimental-features "nix-command flakes" "${FLAKE_REF}#n
   echo -e "    - kir-pi-secondary" >&2
   echo -e "    - ott-pi-primary" >&2
   echo -e "    - kir-s26-ultra" >&2
+  echo -e "    - kir-pixel9-pro" >&2
   exit 1
 fi
 
