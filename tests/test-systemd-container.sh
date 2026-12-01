@@ -223,7 +223,7 @@ for host in "${TARGET_HOSTS[@]}"; do
       done
       ;;
     kir-pixel9-pro|pixel9-pro)
-      PIXEL_UNITS=("tailscaled.service" "sshd.service" "rpi-mqtt-monitor.service" "rpi-health-endpoint.service" "mdns-relay.service" "tailscale-lan-route-fix.service" "restic-backups-persist.timer" "docker-dozzle-agent.service" "docker-homeassistant.service" "docker-homeassistant-ottawa.service" "docker-3x-ui.service")
+      PIXEL_UNITS=("tailscaled.service" "sshd.service" "rpi-mqtt-monitor.service" "rpi-health-endpoint.service" "mdns-relay.service" "tailscale-lan-route-fix.service" "restic-backups-persist.timer" "docker-dozzle-agent.service" "docker-homeassistant.service" "docker-homeassistant-ottawa.service")
       for u in "${PIXEL_UNITS[@]}"; do
         if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
           echo -e "    ${RED}ERROR: Pixel Podroid unit '${u}' not found in ${host} systemd configuration!${NC}" >&2

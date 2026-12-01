@@ -214,10 +214,6 @@ let
             href: http://192.168.1.15:8124
             siteMonitor: http://192.168.1.15:8124
             description: Remote Ottawa smart home hub
-        - 3x-ui:
-            icon: mdi-shield-lock
-            siteMonitor: http://192.168.1.15:9199/unit/docker-3x-ui
-            description: Xray VPN panel & proxy
         - Tailscale (Pixel 9 Pro):
             icon: tailscale.png
             siteMonitor: http://192.168.1.15:9199/unit/tailscaled

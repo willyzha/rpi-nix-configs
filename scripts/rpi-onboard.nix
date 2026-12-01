@@ -77,7 +77,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
         check_secret "/persist/docker/smartthings-mqtt-bridge/storage_state.json" "SmartThings Bridge Session"
         ;;
       kir-pixel9-pro|pixel9-pro)
-        echo "  (Uses /persist/docker/{homeassistant,homeassistant-ottawa,3x-ui} appdata)"
+        echo "  (Uses /persist/docker/{homeassistant,homeassistant-ottawa} appdata)"
         ;;
     esac
     echo "================================================================"
@@ -226,7 +226,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
       echo "  [i] Place SmartThings storage_state.json at /persist/docker/smartthings-mqtt-bridge/storage_state.json."
       ;;
     kir-pixel9-pro|pixel9-pro)
-      echo "  [i] Container appdata lives directly under /persist/docker/{homeassistant,homeassistant-ottawa,3x-ui}."
+      echo "  [i] Container appdata lives directly under /persist/docker/{homeassistant,homeassistant-ottawa}."
       ;;
     *)
       echo "No specific secrets configured for unknown node: $HOST"
