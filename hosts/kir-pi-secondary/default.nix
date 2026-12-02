@@ -13,6 +13,7 @@
     ../../modules/mosquitto.nix
     ../../modules/health-endpoint.nix
     ../../modules/unraid-wol-proxy.nix
+    ../../modules/btproxy.nix
   ];
 
   networking = {
@@ -122,6 +123,14 @@
 
   # 4. Automatic Unraid Wake-on-LAN Proxy (HA standby)
   services.unraid-wol-proxy.enable = true;
+
+  # 5. ESPHome Bluetooth Proxy (USB TP-Link UB500 dongle -> Home Assistant)
+  services.btproxy = {
+    enable = true;
+    name = "btproxy-kir-pi-secondary";
+    friendlyName = "Kirkland Secondary BT Proxy";
+    mdnsInterface = "eth0";
+  };
 
   # ---------------------------------------------------------------------------
   # Docker Containers

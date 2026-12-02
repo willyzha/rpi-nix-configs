@@ -250,7 +250,7 @@ for host in "${TARGET_HOSTS[@]}"; do
       done
       ;;
     kir-pi-secondary|pi-secondary)
-      KIR_SEC_UNITS=("keepalived.service" "wireguard-wg0.service" "docker-swag.service" "cloudflare-dyndns.service" "docker-matter-hub.service" "docker-dozzle-agent.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service")
+      KIR_SEC_UNITS=("keepalived.service" "wireguard-wg0.service" "docker-swag.service" "cloudflare-dyndns.service" "docker-matter-hub.service" "docker-dozzle-agent.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service" "btproxy.service")
       for u in "${KIR_SEC_UNITS[@]}"; do
         if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
           echo -e "    ${RED}ERROR: Kirkland secondary unit '${u}' not found in ${host} systemd configuration!${NC}" >&2

@@ -172,6 +172,10 @@ let
             icon: mdi-power-standby
             siteMonitor: http://192.168.1.12:9199/unit/unraid-wol-proxy
             description: HA standby Wake-on-LAN proxy
+        - Bluetooth Proxy (ESPHome):
+            icon: mdi-bluetooth
+            siteMonitor: http://192.168.1.12:9199/unit/btproxy
+            description: BLE proxy via USB UB500 (port 6053)
 
     - kir-s26-ultra (192.168.1.14):
         - Autobrr:

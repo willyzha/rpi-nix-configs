@@ -31,6 +31,7 @@ pkgs.writeShellScriptBin "rpi-persist-save" ''
     "docker/ha-matter-hub"
     "docker/roomassistant/config"
     "docker/nut_server/upswake"
+    "btproxy"
     "etc/ssh"
   )
 
@@ -91,6 +92,9 @@ pkgs.writeShellScriptBin "rpi-persist-save" ''
         ;;
       wyze-bridge)
         echo "secrets/wyze-bridge.env"
+        ;;
+      btproxy)
+        echo "btproxy"
         ;;
       *)
         T="''${T#/persist/}"
