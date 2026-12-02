@@ -20,6 +20,7 @@ let
     PING_PAYLOAD = b"MDNS_PING"
     CACHE_TTL = 2.0
     PEER_TTL = 60.0
+    MAX_PKTS_PER_SEC = 60
 
 
     def open_mcast_socket() -> socket.socket:
@@ -33,7 +34,8 @@ let
         sock.bind(("0.0.0.0", MCAST_PORT))
         mreq = struct.pack("4s4s", socket.inet_aton(MCAST_GROUP), socket.inet_aton("0.0.0.0"))
         sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
-        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, 0)
+        loop_val = 1 if ROLE == "remote" else 0
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, loop_val)
         sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
         sock.setblocking(False)
         return sock
@@ -55,9 +57,18 @@ let
         peer_expiry = 0.0
         last_ping = 0.0
         seen: dict[bytes, float] = {}
+        sec_window = int(time.monotonic())
+        ucast_sent_sec = 0
+        mcast_sent_sec = 0
 
         while True:
             now = time.monotonic()
+            cur_sec = int(now)
+            if cur_sec != sec_window:
+                sec_window = cur_sec
+                ucast_sent_sec = 0
+                mcast_sent_sec = 0
+
             if ROLE == "remote" and now - last_ping >= 15.0:
                 try:
                     ucast_sock.sendto(PING_PAYLOAD, (peer_ip, RELAY_PORT))
@@ -67,11 +78,19 @@ let
 
             readable, _, _ = select.select([mcast_sock, ucast_sock], [], [], 1.0)
             now = time.monotonic()
+            cur_sec = int(now)
+            if cur_sec != sec_window:
+                sec_window = cur_sec
+                ucast_sent_sec = 0
+                mcast_sent_sec = 0
+
             expired = [k for k, exp in seen.items() if exp <= now]
             for k in expired:
                 del seen[k]
-            if len(seen) > 512:
-                seen.clear()
+            if len(seen) > 1024:
+                oldest_half = sorted(seen.items(), key=lambda kv: kv[1])[: len(seen) // 2]
+                for k, _ in oldest_half:
+                    seen.pop(k, None)
 
             for sock in readable:
                 try:
@@ -90,23 +109,35 @@ let
                     if data == PING_PAYLOAD:
                         continue
                     digest = hashlib.sha256(data).digest()
+                    if digest in seen:
+                        continue
                     seen[digest] = now + CACHE_TTL
+                    if mcast_sent_sec >= MAX_PKTS_PER_SEC:
+                        continue
                     try:
                         mcast_sock.sendto(data, (MCAST_GROUP, MCAST_PORT))
+                        mcast_sent_sec += 1
                     except OSError:
                         pass
                 else:
+                    if ROLE == "lan" and addr[0] == peer_ip:
+                        continue
                     digest = hashlib.sha256(data).digest()
                     if digest in seen:
+                        continue
+                    seen[digest] = now + CACHE_TTL
+                    if ucast_sent_sec >= MAX_PKTS_PER_SEC:
                         continue
                     if ROLE == "remote":
                         try:
                             ucast_sock.sendto(data, (peer_ip, RELAY_PORT))
+                            ucast_sent_sec += 1
                         except OSError:
                             pass
                     elif active_peer is not None and now < peer_expiry:
                         try:
                             ucast_sock.sendto(data, active_peer)
+                            ucast_sent_sec += 1
                         except OSError:
                             pass
 

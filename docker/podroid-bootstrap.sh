@@ -128,44 +128,47 @@ description=\"NixOS System Container (${TARGET_HOST})\"
 
 depend() {
     need docker podroid-hostd
-    after podroid-network
+    after podroid-network podroid-vsock
 }
 
 start() {
-    ebegin \"Starting NixOS system container (${TARGET_HOST})\"
-    /usr/local/bin/podroid-forward add ${NIXOS_PORT} ${NIXOS_PORT} tcp >/dev/null 2>&1 || true
-    if [ -f /mnt/persist/nixos/podroid-forwards.conf ]; then
-        while read -r hport gport proto _; do
-            case \"\$hport\" in
-                \"\"|\\#*) continue ;;
-            esac
-            /usr/local/bin/podroid-forward add \"\$hport\" \"\$gport\" \"\${proto:-tcp}\" >/dev/null 2>&1 || true
-        done < /mnt/persist/nixos/podroid-forwards.conf
-    fi
-
-    if docker inspect nixos-system >/dev/null 2>&1; then
-        docker start nixos-system
-    else
-        docker run -d \
-            --name nixos-system \
-            --hostname ${TARGET_HOST} \
-            --add-host ${TARGET_HOST}:127.0.0.1 \
-            --restart unless-stopped \
-            --privileged \
-            --cgroupns=private \
-            --network=host \
-            --stop-signal=SIGRTMIN+3 \
-            -e container=docker \
-            --tmpfs /run:rw,nosuid,nodev,exec,size=128m \
-            --tmpfs /run/lock:rw,nosuid,nodev,noexec,size=16m \
-            --tmpfs /tmp:rw,nosuid,nodev,exec,size=256m \
-            -v /mnt/persist/nix:/nix \
-            -v /mnt/persist/nixos/persist:/persist \
-            -v /mnt/persist/nixos/var/lib/tailscale:/var/lib/tailscale \
-            -v /var/run/docker.sock:/mnt/docker.sock \
-            nixos-podroid-base:latest
-    fi
-    eend \$?
+    ebegin \"Launching NixOS system container (${TARGET_HOST}) asynchronously\"
+    (
+        sleep 2
+        if docker inspect nixos-system >/dev/null 2>&1; then
+            docker start nixos-system
+        else
+            docker run -d \
+                --name nixos-system \
+                --hostname ${TARGET_HOST} \
+                --add-host ${TARGET_HOST}:127.0.0.1 \
+                --restart unless-stopped \
+                --privileged \
+                --cgroupns=private \
+                --network=host \
+                --stop-signal=SIGRTMIN+3 \
+                -e container=docker \
+                --tmpfs /run:rw,nosuid,nodev,exec,size=128m \
+                --tmpfs /run/lock:rw,nosuid,nodev,noexec,size=16m \
+                --tmpfs /tmp:rw,nosuid,nodev,exec,size=256m \
+                -v /mnt/persist/nix:/nix \
+                -v /mnt/persist/nixos/persist:/persist \
+                -v /mnt/persist/nixos/var/lib/tailscale:/var/lib/tailscale \
+                -v /var/run/docker.sock:/mnt/docker.sock \
+                nixos-podroid-base:latest
+        fi
+        sleep 2
+        timeout 5 /usr/local/bin/podroid-forward add ${NIXOS_PORT} ${NIXOS_PORT} tcp >/dev/null 2>&1 || true
+        if [ -f /mnt/persist/nixos/podroid-forwards.conf ]; then
+            while read -r hport gport proto _; do
+                case \"\$hport\" in
+                    \"\"|\\#*) continue ;;
+                esac
+                timeout 5 /usr/local/bin/podroid-forward add \"\$hport\" \"\$gport\" \"\${proto:-tcp}\" >/dev/null 2>&1 || true
+            done < /mnt/persist/nixos/podroid-forwards.conf
+        fi
+    ) </dev/null >/var/log/nixos-podroid.log 2>&1 &
+    eend 0
 }
 
 stop() {

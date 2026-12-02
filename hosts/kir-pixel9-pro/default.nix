@@ -33,7 +33,12 @@
       Type = "oneshot";
       RemainAfterExit = true;
       ExecStart = "${pkgs.writeShellScript "tailscale-lan-route-fix" ''
-        ${pkgs.iproute2}/bin/ip rule add to 192.168.1.0/24 lookup main pref 5260 2>/dev/null || true
+        GW=$(${pkgs.iproute2}/bin/ip route show default | ${pkgs.gawk}/bin/awk '/default/ {print $3; exit}')
+        DEV=$(${pkgs.iproute2}/bin/ip route show default | ${pkgs.gawk}/bin/awk '/default/ {print $5; exit}')
+        if [ -n "$GW" ] && [ -n "$DEV" ]; then
+          ${pkgs.iproute2}/bin/ip route replace 192.168.1.0/25 via "$GW" dev "$DEV" 2>/dev/null || true
+          ${pkgs.iproute2}/bin/ip route replace 192.168.1.128/25 via "$GW" dev "$DEV" 2>/dev/null || true
+        fi
       ''}";
     };
   };
@@ -84,13 +89,10 @@
   # ---------------------------------------------------------------------------
   virtualisation.oci-containers.containers = {
     homeassistant = {
-      image = "lscr.io/linuxserver/homeassistant:latest";
+      image = "ghcr.io/home-assistant/home-assistant:stable";
       autoStart = true;
       log-driver = "json-file";
       environment = {
-        PUID = "1000";
-        PGID = "1000";
-        UMASK = "022";
         TZ = "America/Los_Angeles";
       };
       volumes = [
@@ -104,14 +106,11 @@
     };
 
     homeassistant-ottawa = {
-      image = "lscr.io/linuxserver/homeassistant:latest";
+      image = "ghcr.io/home-assistant/home-assistant:stable";
       autoStart = true;
       log-driver = "json-file";
       ports = [ "8124:8123" ];
       environment = {
-        PUID = "1000";
-        PGID = "1000";
-        UMASK = "022";
         TZ = "America/Los_Angeles";
       };
       volumes = [
