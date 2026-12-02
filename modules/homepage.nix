@@ -120,6 +120,10 @@ let
             icon: mdi-apple
             siteMonitor: http://192.168.1.11:9199/unit/mdns-relay
             description: Multicast bridge to Pixel 9 Pro
+        - dLight Multi-Client Relay:
+            icon: mdi-lamp
+            siteMonitor: http://192.168.1.11:9199/unit/dlight-relay
+            description: TCP proxy for Bedroom dLight (port 3333)
 
     - kir-pi-secondary (192.168.1.12):
         - AdGuard Home (Secondary):

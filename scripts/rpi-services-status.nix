@@ -28,6 +28,7 @@ pkgs.writeShellScriptBin "rpi-services-status" ''
     "rpi-health-endpoint"
     "unraid-wol-proxy"
     "mdns-relay"
+    "dlight-relay"
   )
 
   for candidate in "''${CANDIDATES[@]}"; do

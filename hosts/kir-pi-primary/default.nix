@@ -15,6 +15,7 @@
     ../../modules/health-endpoint.nix
     ../../modules/unraid-wol-proxy.nix
     ../../modules/mdns-relay.nix
+    ../../modules/dlight-relay.nix
   ];
 
   networking = {
@@ -127,13 +128,19 @@
     ];
   };
 
-  # 7. Automatic Unraid Wake-on-LAN Proxy & HomeKit mDNS Relay
+  # 7. Automatic Unraid Wake-on-LAN Proxy, HomeKit mDNS Relay & dLight Relay
   services.unraid-wol-proxy.enable = true;
   services.mdns-relay = {
     enable = true;
     role = "lan";
     peerHost = "192.168.1.15";
     relayPort = 5354;
+  };
+  services.dlight-relay = {
+    enable = true;
+    targetHost = "192.168.1.39";
+    listenPort = 3333;
+    targetPort = 3333;
   };
 
   # ---------------------------------------------------------------------------
