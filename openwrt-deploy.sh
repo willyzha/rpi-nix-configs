@@ -424,7 +424,17 @@ do_switch() {
 
   if [ "${#MISSING_PKGS[@]}" -gt 0 ]; then
     echo -e "${BLUE}==> Installing missing packages on root@${TARGET_IP}...${NC}"
-    remote_ssh "opkg update && opkg install ${MISSING_PKGS[*]}"
+    remote_ssh "
+      set -eu
+      opkg update
+      opkg install ${MISSING_PKGS[*]}
+      for pkg in ${MISSING_PKGS[*]}; do
+        case \"\$pkg\" in
+          sqm-scripts) [ -x /etc/init.d/sqm ] && /etc/init.d/sqm enable && /etc/init.d/sqm restart || true ;;
+          irqbalance)  [ -x /etc/init.d/irqbalance ] && /etc/init.d/irqbalance enable && /etc/init.d/irqbalance restart || true ;;
+        esac
+      done
+    "
   fi
 
   if [ "${#CHANGED_CONFIGS[@]}" -gt 0 ]; then
@@ -453,12 +463,14 @@ do_switch() {
       reload_config
       for cfg in ${CHANGED_CONFIGS[*]}; do
         case \"\$cfg\" in
-          wireless) wifi reload ;;
-          firewall) /etc/init.d/firewall reload ;;
-          dhcp)     /etc/init.d/dnsmasq restart ;;
-          sqm)      [ -x /etc/init.d/sqm ] && /etc/init.d/sqm restart || true ;;
-          uhttpd)   /etc/init.d/uhttpd reload ;;
-          dropbear) /etc/init.d/dropbear reload ;;
+          system)     /etc/init.d/system reload || true ;;
+          wireless)   wifi reload ;;
+          firewall)   /etc/init.d/firewall reload ;;
+          dhcp)       /etc/init.d/dnsmasq restart; /etc/init.d/odhcpd restart || true ;;
+          sqm)        [ -x /etc/init.d/sqm ] && { /etc/init.d/sqm enable; /etc/init.d/sqm restart; } || true ;;
+          irqbalance) [ -x /etc/init.d/irqbalance ] && { /etc/init.d/irqbalance enable; /etc/init.d/irqbalance restart; } || true ;;
+          uhttpd)     /etc/init.d/uhttpd reload ;;
+          dropbear)   /etc/init.d/dropbear reload ;;
         esac
       done
     "

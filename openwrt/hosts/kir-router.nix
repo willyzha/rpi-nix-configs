@@ -8,21 +8,27 @@ uci.mkOpenwrtConfig {
   hostName = "kir-router";
   targetIp = "192.168.1.1";
 
-  # Baseline 1:1 import of Netgear WAX202 (OpenWrt 24.10.5) before tuning.
-  packages = [ ];
+  # Declarative packages for Netgear WAX202 (OpenWrt 24.10.5)
+  packages = [
+    "sqm-scripts"
+    "luci-app-sqm"
+    "irqbalance"
+    "owut"
+    "luci-app-attendedsysupgrade"
+  ];
 
   configs = {
     system = [
       {
         type = "system";
         options = {
-          hostname = "OpenWrt";
+          hostname = "kir-router";
           timezone = "PST8PDT,M3.2.0,M11.1.0";
           ttylogin = 0;
           log_size = 64;
           urandom_seed = 0;
           compat_version = "1.1";
-          zonename = "America/Vancouver";
+          zonename = "America/Los_Angeles";
           log_proto = "udp";
           conloglevel = 8;
           cronloglevel = 5;
@@ -169,7 +175,10 @@ uci.mkOpenwrtConfig {
           peerdns = 0;
         };
         lists = {
-          dns = [ "192.168.1.9" ];
+          dns = [
+            "192.168.1.9"
+            "1.1.1.1"
+          ];
         };
       }
       {
@@ -178,6 +187,7 @@ uci.mkOpenwrtConfig {
         options = {
           device = "wan";
           proto = "dhcpv6";
+          disabled = 1;
         };
       }
     ];
@@ -189,10 +199,12 @@ uci.mkOpenwrtConfig {
         options = {
           type = "mac80211";
           path = "1e140000.pcie/pci0000:00/0000:00:01.0/0000:02:00.0";
-          channel = 11;
+          country = "US";
+          channel = 6;
           band = "2g";
+          htmode = "HE20";
           cell_density = 0;
-          legacy_rates = 1;
+          legacy_rates = 0;
         };
       }
       {
@@ -205,7 +217,6 @@ uci.mkOpenwrtConfig {
           ssid = "Pikachu";
           encryption = "psk2";
           key = "@WIFI_KEY_RADIO0@";
-          isolate = 1;
           bss_transition = 1;
           ieee80211k = 1;
         };
@@ -216,7 +227,8 @@ uci.mkOpenwrtConfig {
         options = {
           type = "mac80211";
           path = "1e140000.pcie/pci0000:00/0000:00:01.0/0000:02:00.0+1";
-          channel = "auto";
+          country = "US";
+          channel = 36;
           band = "5g";
           htmode = "HE80";
           cell_density = 0;
@@ -232,10 +244,6 @@ uci.mkOpenwrtConfig {
           ssid = "Pikachu";
           encryption = "psk2";
           key = "@WIFI_KEY_RADIO1@";
-          ieee80211r = 1;
-          mobility_domain = "1234";
-          ft_over_ds = 0;
-          ft_psk_generate_local = 1;
           bss_transition = 1;
           ieee80211k = 1;
         };
@@ -270,15 +278,11 @@ uci.mkOpenwrtConfig {
           limit = 150;
           leasetime = "12h";
           dhcpv4 = "server";
-          dhcpv6 = "server";
-          ra = "server";
+          dhcpv6 = "disabled";
+          ra = "disabled";
         };
         lists = {
-          ra_flags = [
-            "managed-config"
-            "other-config"
-          ];
-          dhcp_option = [ "6,192.168.1.11,1.1.1.1,9.9.9.9" ];
+          dhcp_option = [ "6,192.168.1.11,192.168.1.12" ];
         };
       }
       {
@@ -619,6 +623,7 @@ uci.mkOpenwrtConfig {
           dest = "lan";
           proto = "esp";
           target = "ACCEPT";
+          enabled = 0;
         };
       }
       {
@@ -630,6 +635,7 @@ uci.mkOpenwrtConfig {
           dest_port = 500;
           proto = "udp";
           target = "ACCEPT";
+          enabled = 0;
         };
       }
       {
@@ -639,6 +645,7 @@ uci.mkOpenwrtConfig {
           target = "DNAT";
           name = "nginx";
           src = "wan";
+          proto = "tcp";
           src_dport = 443;
           dest_port = 443;
           dest_ip = "192.168.1.9";
@@ -651,6 +658,7 @@ uci.mkOpenwrtConfig {
           target = "DNAT";
           name = "nginx http";
           src = "wan";
+          proto = "tcp";
           src_dport = 80;
           dest_port = 81;
           dest_ip = "192.168.1.9";
@@ -676,6 +684,7 @@ uci.mkOpenwrtConfig {
           target = "DNAT";
           name = "xray";
           src = "wan";
+          proto = "tcp";
           src_dport = 8443;
           dest_ip = "192.168.1.10";
           dest_port = 8443;
@@ -688,6 +697,7 @@ uci.mkOpenwrtConfig {
           target = "DNAT";
           name = "wireguard rpi2";
           src = "wan";
+          proto = "udp";
           src_dport = 51821;
           dest_ip = "192.168.1.12";
           dest_port = 51821;
@@ -700,6 +710,7 @@ uci.mkOpenwrtConfig {
           target = "DNAT";
           name = "wireguard unraid";
           src = "wan";
+          proto = "udp";
           src_dport = 51820;
           dest_ip = "192.168.1.10";
           dest_port = 51820;
@@ -714,14 +725,31 @@ uci.mkOpenwrtConfig {
         options = {
           enabled = 1;
           interface = "wan";
-          download = 90000;
-          upload = 90000;
+          download = 95000;
+          upload = 95000;
           qdisc = "cake";
           script = "piece_of_cake.qos";
           linklayer = "ethernet";
+          overhead = 22;
+          qdisc_advanced = 1;
+          squash_dscp = 1;
+          squash_ingress = 1;
+          ingress_ecn = "ECN";
+          egress_ecn = "NOECN";
+          iqdisc_opts = "nat dual-dsthost ingress";
+          eqdisc_opts = "nat dual-srchost ack-filter";
           debug_logging = 0;
           verbosity = 5;
-          overhead = 44;
+        };
+      }
+    ];
+
+    irqbalance = [
+      {
+        type = "irqbalance";
+        name = "irqbalance";
+        options = {
+          enabled = 1;
         };
       }
     ];
@@ -742,7 +770,7 @@ uci.mkOpenwrtConfig {
         type = "uhttpd";
         name = "main";
         options = {
-          redirect_https = 0;
+          redirect_https = 1;
           home = "/www";
           rfc1918_filter = 1;
           max_requests = 3;
