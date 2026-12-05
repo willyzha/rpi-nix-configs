@@ -138,7 +138,7 @@
   };
   services.dlight-relay = {
     enable = true;
-    targetHost = "192.168.1.39";
+    targetHost = "192.168.20.215";
     listenPort = 3333;
     targetPort = 3333;
   };

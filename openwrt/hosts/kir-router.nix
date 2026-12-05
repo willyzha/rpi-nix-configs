@@ -414,7 +414,7 @@ uci.mkOpenwrtConfig {
           name = "dlight";
           dns = 1;
           mac = "@MAC_DLIGHT@";
-          ip = "192.168.1.39";
+          ip = "192.168.20.215";
         };
       }
       {
@@ -430,7 +430,7 @@ uci.mkOpenwrtConfig {
         type = "host";
         options = {
           name = "espresense-bedroom";
-          ip = "192.168.1.178";
+          ip = "192.168.20.178";
           mac = "@MAC_ESPRESENSE_BEDROOM@";
         };
       }
@@ -454,7 +454,7 @@ uci.mkOpenwrtConfig {
         type = "host";
         options = {
           mac = "@MAC_ESPRESENSE_ENTRYWAY@";
-          ip = "192.168.1.210";
+          ip = "192.168.20.210";
           name = "espresense-entryway";
         };
       }
@@ -463,7 +463,7 @@ uci.mkOpenwrtConfig {
         options = {
           name = "espresense-living-room";
           mac = "@MAC_ESPRESENSE_LIVING_ROOM@";
-          ip = "192.168.1.135";
+          ip = "192.168.20.135";
         };
       }
       {
@@ -471,7 +471,7 @@ uci.mkOpenwrtConfig {
         options = {
           name = "deebot";
           mac = "@MAC_DEEBOT@";
-          ip = "192.168.1.220";
+          ip = "192.168.20.220";
           leasetime = "12h";
         };
       }
@@ -479,10 +479,58 @@ uci.mkOpenwrtConfig {
         type = "host";
         options = {
           name = "wyze-cam";
-          ip = "192.168.1.248";
+          ip = "192.168.20.248";
         };
         lists = {
           mac = [ "@MAC_WYZE_CAM@" ];
+        };
+      }
+      {
+        type = "host";
+        options = {
+          name = "kasa-ep10";
+          mac = "@MAC_KASA_EP10@";
+          ip = "192.168.20.105";
+        };
+      }
+      {
+        type = "host";
+        options = {
+          name = "kasa-hs105";
+          mac = "@MAC_KASA_HS105@";
+          ip = "192.168.20.175";
+        };
+      }
+      {
+        type = "host";
+        options = {
+          name = "kasa-kp115";
+          mac = "@MAC_KASA_KP115@";
+          ip = "192.168.20.212";
+        };
+      }
+      {
+        type = "host";
+        options = {
+          name = "kasa-hs100";
+          mac = "@MAC_KASA_HS100@";
+          ip = "192.168.20.218";
+        };
+      }
+      {
+        type = "host";
+        options = {
+          name = "broadlink-rm4";
+          mac = "@MAC_BROADLINK_RM4@";
+          ip = "192.168.20.211";
+        };
+      }
+      {
+        type = "host";
+        options = {
+          name = "desk-leds";
+          mac = "@MAC_DESK_LEDS@";
+          ip = "192.168.20.235";
         };
       }
       {
