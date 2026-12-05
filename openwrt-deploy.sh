@@ -198,8 +198,12 @@ do_pull_secrets() {
     set -eu
     k0=$(uci -q get wireless.default_radio0.key || true)
     k1=$(uci -q get wireless.default_radio1.key || true)
+    k_iot=$(uci -q get wireless.iot_radio0.key || true)
     printf "KV\tWIFI_KEY_RADIO0\t%s\n" "$k0"
     printf "KV\tWIFI_KEY_RADIO1\t%s\n" "$k1"
+    if [ -n "$k_iot" ]; then
+      printf "KV\tWIFI_KEY_IOT\t%s\n" "$k_iot"
+    fi
 
     i=0
     while uci -q get "network.@device[$i]" >/dev/null 2>&1; do
@@ -225,6 +229,14 @@ do_pull_secrets() {
 import pathlib, re, sys
 
 out = pathlib.Path(sys.argv[1])
+existing = {}
+if out.exists():
+    for raw in out.read_text(encoding="utf-8").splitlines():
+        if "=" in raw and not raw.lstrip().startswith("#"):
+            ek, ev = raw.split("=", 1)
+            existing[ek.strip()] = ev
+
+seen = set()
 lines = []
 for raw in sys.stdin.read().splitlines():
     parts = raw.split("\t", 2)
@@ -234,8 +246,14 @@ for raw in sys.stdin.read().splitlines():
     if kind == "HOST":
         norm = re.sub(r"[^A-Z0-9_]", "_", key.upper()).strip("_")
         lines.append(f"MAC_{norm}={val}")
+        seen.add(f"MAC_{norm}")
     elif kind == "KV":
         lines.append(f"{key}={val}")
+        seen.add(key)
+
+if "WIFI_KEY_IOT" not in seen and "WIFI_KEY_IOT" in existing:
+    existing_iot = existing["WIFI_KEY_IOT"]
+    lines.insert(2 if len(lines) >= 2 else len(lines), f"WIFI_KEY_IOT={existing_iot}")
 
 out.write_text("\n".join(lines) + "\n", encoding="utf-8")
 ' "$SECRETS_FILE"
@@ -394,8 +412,12 @@ do_diff() {
   if [ "${#CHANGED_CONFIGS[@]}" -eq 0 ] && [ "${#MISSING_PKGS[@]}" -eq 0 ]; then
     echo -e "${GREEN}✓ No differences — live router matches declarative Nix config.${NC}"
   else
-    [ "${#CHANGED_CONFIGS[@]}" -gt 0 ] && echo -e "${YELLOW}Changed configs: ${CHANGED_CONFIGS[*]}${NC}"
-    [ "${#MISSING_PKGS[@]}" -gt 0 ] && echo -e "${YELLOW}Missing packages: ${MISSING_PKGS[*]}${NC}"
+    if [ "${#CHANGED_CONFIGS[@]}" -gt 0 ]; then
+      echo -e "${YELLOW}Changed configs: ${CHANGED_CONFIGS[*]}${NC}"
+    fi
+    if [ "${#MISSING_PKGS[@]}" -gt 0 ]; then
+      echo -e "${YELLOW}Missing packages: ${MISSING_PKGS[*]}${NC}"
+    fi
   fi
 }
 
@@ -451,6 +473,7 @@ do_switch() {
         if [ -f /tmp/openwrt-rollback.armed ]; then
           cp -a /tmp/openwrt-rollback/. /etc/config/
           reload_config || true
+          /etc/init.d/network reload >/dev/null 2>&1 || true
           wifi reload >/dev/null 2>&1 || true
           rm -rf /tmp/openwrt-rollback /tmp/openwrt-rollback.armed
         fi
@@ -464,6 +487,7 @@ do_switch() {
       for cfg in ${CHANGED_CONFIGS[*]}; do
         case \"\$cfg\" in
           system)     /etc/init.d/system reload || true ;;
+          network)    /etc/init.d/network reload || true ;;
           wireless)   wifi reload ;;
           firewall)   /etc/init.d/firewall reload ;;
           dhcp)       /etc/init.d/dnsmasq restart; /etc/init.d/odhcpd restart || true ;;

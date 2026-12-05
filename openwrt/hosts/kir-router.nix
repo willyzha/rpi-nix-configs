@@ -190,6 +190,26 @@ uci.mkOpenwrtConfig {
           disabled = 1;
         };
       }
+      {
+        type = "device";
+        options = {
+          name = "br-iot";
+          type = "bridge";
+          bridge_empty = 1;
+          ipv6 = 0;
+        };
+      }
+      {
+        type = "interface";
+        name = "iot";
+        options = {
+          device = "br-iot";
+          proto = "static";
+          ipaddr = "192.168.20.1";
+          netmask = "255.255.255.0";
+          delegate = 0;
+        };
+      }
     ];
 
     wireless = [
@@ -219,6 +239,19 @@ uci.mkOpenwrtConfig {
           key = "@WIFI_KEY_RADIO0@";
           bss_transition = 1;
           ieee80211k = 1;
+        };
+      }
+      {
+        type = "wifi-iface";
+        name = "iot_radio0";
+        options = {
+          device = "radio0";
+          network = "iot";
+          mode = "ap";
+          ssid = "Pikachu-IoT";
+          encryption = "psk2";
+          key = "@WIFI_KEY_IOT@";
+          isolate = 1;
         };
       }
       {
@@ -274,6 +307,22 @@ uci.mkOpenwrtConfig {
         name = "lan";
         options = {
           interface = "lan";
+          start = 100;
+          limit = 150;
+          leasetime = "12h";
+          dhcpv4 = "server";
+          dhcpv6 = "disabled";
+          ra = "disabled";
+        };
+        lists = {
+          dhcp_option = [ "6,192.168.1.11,192.168.1.12" ];
+        };
+      }
+      {
+        type = "dhcp";
+        name = "iot";
+        options = {
+          interface = "iot";
           start = 100;
           limit = 150;
           leasetime = "12h";
@@ -498,9 +547,35 @@ uci.mkOpenwrtConfig {
         };
       }
       {
+        type = "zone";
+        options = {
+          name = "iot";
+          input = "REJECT";
+          output = "ACCEPT";
+          forward = "REJECT";
+        };
+        lists = {
+          network = [ "iot" ];
+        };
+      }
+      {
         type = "forwarding";
         options = {
           src = "lan";
+          dest = "wan";
+        };
+      }
+      {
+        type = "forwarding";
+        options = {
+          src = "lan";
+          dest = "iot";
+        };
+      }
+      {
+        type = "forwarding";
+        options = {
+          src = "iot";
           dest = "wan";
         };
       }
@@ -714,6 +789,64 @@ uci.mkOpenwrtConfig {
           src_dport = 51820;
           dest_ip = "192.168.1.10";
           dest_port = 51820;
+        };
+      }
+      {
+        type = "rule";
+        options = {
+          name = "Allow-IoT-DHCP";
+          src = "iot";
+          proto = "udp";
+          dest_port = "67-68";
+          target = "ACCEPT";
+          family = "ipv4";
+        };
+      }
+      {
+        type = "rule";
+        options = {
+          name = "Allow-IoT-DNS-AdGuard";
+          src = "iot";
+          dest = "lan";
+          proto = "tcp udp";
+          dest_port = 53;
+          target = "ACCEPT";
+          family = "ipv4";
+        };
+        lists = {
+          dest_ip = [
+            "192.168.1.9"
+            "192.168.1.11"
+            "192.168.1.12"
+          ];
+        };
+      }
+      {
+        type = "rule";
+        options = {
+          name = "Allow-IoT-MQTT";
+          src = "iot";
+          dest = "lan";
+          proto = "tcp";
+          dest_port = 1883;
+          dest_ip = "192.168.1.9";
+          target = "ACCEPT";
+          family = "ipv4";
+        };
+      }
+      {
+        type = "redirect";
+        options = {
+          name = "Redirect-IoT-DNS";
+          src = "iot";
+          dest = "lan";
+          proto = "tcp udp";
+          src_dport = 53;
+          src_dip = "!192.168.1.0/24";
+          dest_ip = "192.168.1.9";
+          dest_port = 53;
+          target = "DNAT";
+          family = "ipv4";
         };
       }
     ];
