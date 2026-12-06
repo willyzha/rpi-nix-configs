@@ -444,6 +444,9 @@ ssh -p 9922 root@192.168.1.14 '
 7474 7474 tcp
 8765 8765 tcp
 9696 9696 tcp
+16802 16802 tcp
+20443 20443 tcp
+25482 25482 tcp
 EOF
   while read -r h g proto _; do
     /usr/local/bin/podroid-forward add "$h" "$g" "$proto"
