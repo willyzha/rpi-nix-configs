@@ -195,6 +195,7 @@ let
             description: SmartThings MQTT bridge
         - 3x-ui:
             icon: mdi-shield-lock
+            href: "{{HOMEPAGE_VAR_XUI_URL}}"
             siteMonitor: http://127.0.0.1:9199/unit/docker-3x-ui
             description: Xray VPN panel & proxy
         - Tailscale (S26 Ultra):
@@ -346,6 +347,12 @@ in
       default = "";
       description = "Host path prefix for Nix store mounts (e.g., /mnt/persist on Podroid).";
     };
+
+    environmentFiles = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Optional env files passed to the Homepage container (e.g. HOMEPAGE_VAR_* secrets).";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -355,6 +362,7 @@ in
       image = "ghcr.io/gethomepage/homepage:latest";
       autoStart = true;
       log-driver = cfg.logDriver;
+      environmentFiles = cfg.environmentFiles;
       environment = {
         PORT = toString cfg.port;
         HOMEPAGE_ALLOWED_HOSTS = "*";

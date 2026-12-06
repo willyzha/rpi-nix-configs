@@ -172,6 +172,18 @@ EOF
     fi
   fi
 
+  if [[ "$CURRENT_HOST" =~ ^(kir-s26-ultra|s26-ultra|podroid)$ ]]; then
+    if [ ! -f /persist/secrets/homepage.env ]; then
+      cat <<'EOF' > /persist/secrets/homepage.env
+HOMEPAGE_VAR_XUI_URL=http://192.168.1.14:25482/
+EOF
+      chmod 600 /persist/secrets/homepage.env
+      echo "  [CREATED] /persist/secrets/homepage.env (default stub)"
+    else
+      echo "  [OK]      /persist/secrets/homepage.env"
+    fi
+  fi
+
   echo "==> All secret files verified."
   if command -v rpi-persist-save >/dev/null 2>&1; then
     rpi-persist-save secrets

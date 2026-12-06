@@ -34,6 +34,7 @@
     port = 3001;
     logDriver = "json-file";
     configHostPrefix = "/mnt/persist";
+    environmentFiles = [ "/persist/secrets/homepage.env" ];
   };
 
   # Restic daily backup of persistent NixOS state, Tailscale state, and container appdata
