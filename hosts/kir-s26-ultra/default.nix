@@ -138,6 +138,30 @@
         "--log-opt=max-file=2"
       ];
     };
+
+    "3x-ui" = {
+      image = "ghcr.io/mhsanaei/3x-ui:latest";
+      autoStart = true;
+      log-driver = "json-file";
+      ports = [
+        "16802:16802"
+        "20443:20443"
+        "25482:25482"
+      ];
+      environment = {
+        TZ = "America/Los_Angeles";
+        XRAY_VMESS_AEAD_FORCED = "false";
+        XUI_ENABLE_FAIL2BAN = "true";
+      };
+      volumes = [
+        "/mnt/persist/nixos/persist/docker/3x-ui/db:/etc/x-ui"
+        "/mnt/persist/nixos/persist/docker/3x-ui/cert:/root/cert"
+      ];
+      extraOptions = [
+        "--log-opt=max-size=5m"
+        "--log-opt=max-file=2"
+      ];
+    };
   };
 
   system.stateVersion = "24.05";

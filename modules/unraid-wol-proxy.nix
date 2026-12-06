@@ -176,6 +176,17 @@ let
                 self._send(200, "application/json", payload, send_body)
                 return
 
+            if path == "/wake-async":
+                if not mac:
+                    self._send(503, "text/plain", b"unraid-wol not configured\n", send_body)
+                    return
+                if not send_wol(mac):
+                    self._send(503, "text/plain", b"invalid UNRAID_MAC\n", send_body)
+                    return
+                payload = json.dumps({"status": "waking", "host": ip}).encode("utf-8") + b"\n"
+                self._send(202, "application/json", payload, send_body)
+                return
+
             if path == "/wake":
                 if not mac:
                     self._send(503, "text/plain", b"unraid-wol not configured\n", send_body)
@@ -252,24 +263,57 @@ in
 
     waitTimeout = lib.mkOption {
       type = lib.types.int;
-      default = 18;
+      default = 28;
       description = "Seconds to hold /wake requests polling TCP before returning a splash page.";
     };
-  };
 
-  config = lib.mkIf cfg.enable {
-    systemd.services.unraid-wol-proxy = {
-      description = "Unraid Wake-on-LAN proxy helper";
-      after = [ "network.target" ];
-      wantedBy = [ "multi-user.target" ];
-      serviceConfig = {
-        ExecStart = "${wolProxy}";
-        User = "nobody";
-        Restart = "always";
-        RestartSec = "3s";
-        MemoryMax = "32M";
-        NoNewPrivileges = true;
+    nightlyWake = {
+      enable = lib.mkEnableOption "Nightly Wake-on-LAN timer for Unraid maintenance and downloads";
+
+      onCalendar = lib.mkOption {
+        type = lib.types.str;
+        default = "*-*-* 02:00:00";
+        description = "Systemd OnCalendar schedule for waking Unraid.";
       };
     };
   };
+
+  config = lib.mkIf cfg.enable (lib.mkMerge [
+    {
+      systemd.services.unraid-wol-proxy = {
+        description = "Unraid Wake-on-LAN proxy helper";
+        after = [ "network.target" ];
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig = {
+          ExecStart = "${wolProxy}";
+          User = "nobody";
+          Restart = "always";
+          RestartSec = "3s";
+          MemoryMax = "32M";
+          NoNewPrivileges = true;
+        };
+      };
+    }
+
+    (lib.mkIf cfg.nightlyWake.enable {
+      systemd.services.unraid-nightly-wake = {
+        description = "Send nightly Wake-on-LAN magic packet to Unraid";
+        after = [ "unraid-wol-proxy.service" ];
+        wants = [ "unraid-wol-proxy.service" ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${pkgs.curl}/bin/curl -sf http://127.0.0.1:${toString cfg.port}/wake-async?name=Nightly";
+        };
+      };
+
+      systemd.timers.unraid-nightly-wake = {
+        description = "Nightly Wake-on-LAN timer for Unraid";
+        wantedBy = [ "timers.target" ];
+        timerConfig = {
+          OnCalendar = cfg.nightlyWake.onCalendar;
+          Persistent = false;
+        };
+      };
+    })
+  ]);
 }

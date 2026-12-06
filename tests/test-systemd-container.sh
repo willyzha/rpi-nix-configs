@@ -214,7 +214,7 @@ for host in "${TARGET_HOSTS[@]}"; do
   # Check host-specific units
   case "$host" in
     kir-s26-ultra|s26-ultra|podroid)
-      S26_UNITS=("tailscaled.service" "sshd.service" "rpi-mqtt-monitor.service" "rpi-health-endpoint.service" "restic-backups-persist.timer" "docker-dozzle-agent.service" "docker-autobrr.service" "docker-prowlarr.service" "docker-seerr.service" "docker-smartthings-mqtt-bridge.service" "docker-homepage.service")
+      S26_UNITS=("tailscaled.service" "sshd.service" "rpi-mqtt-monitor.service" "rpi-health-endpoint.service" "restic-backups-persist.timer" "docker-dozzle-agent.service" "docker-autobrr.service" "docker-prowlarr.service" "docker-seerr.service" "docker-smartthings-mqtt-bridge.service" "docker-homepage.service" "docker-3x-ui.service")
       for u in "${S26_UNITS[@]}"; do
         if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
           echo -e "    ${RED}ERROR: Podroid unit '${u}' not found in ${host} systemd configuration!${NC}" >&2
@@ -241,7 +241,7 @@ for host in "${TARGET_HOSTS[@]}"; do
       done
       ;;
     kir-pi-primary|pi-primary)
-      KIR_PRI_UNITS=("keepalived.service" "upsdrv.service" "upsd.service" "docker-swag.service" "docker-upswake.service" "cloudflare-dyndns.service" "docker-dozzle.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service" "mdns-relay.service" "dlight-relay.service")
+      KIR_PRI_UNITS=("keepalived.service" "upsdrv.service" "upsd.service" "docker-swag.service" "docker-upswake.service" "cloudflare-dyndns.service" "docker-dozzle.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service" "unraid-nightly-wake.timer" "mdns-relay.service" "dlight-relay.service")
       for u in "${KIR_PRI_UNITS[@]}"; do
         if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
           echo -e "    ${RED}ERROR: Kirkland primary unit '${u}' not found in ${host} systemd configuration!${NC}" >&2

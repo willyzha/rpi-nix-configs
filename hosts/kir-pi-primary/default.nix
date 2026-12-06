@@ -129,7 +129,10 @@
   };
 
   # 7. Automatic Unraid Wake-on-LAN Proxy, HomeKit mDNS Relay & dLight Relay
-  services.unraid-wol-proxy.enable = true;
+  services.unraid-wol-proxy = {
+    enable = true;
+    nightlyWake.enable = true;
+  };
   services.mdns-relay = {
     enable = true;
     role = "lan";

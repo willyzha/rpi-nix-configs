@@ -65,6 +65,7 @@ pkgs.writeShellScriptBin "rpi-services-status" ''
   # Discover enabled recurring timer services (healthy if timer is active and last execution did not fail)
   TIMER_CANDIDATES=(
     "cloudflare-dyndns"
+    "unraid-nightly-wake"
   )
 
   for candidate in "''${TIMER_CANDIDATES[@]}"; do

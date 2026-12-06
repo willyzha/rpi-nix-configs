@@ -198,6 +198,10 @@ let
             href: http://192.168.1.14:8765/health
             siteMonitor: http://192.168.1.14:8765/health
             description: SmartThings MQTT bridge
+        - 3x-ui:
+            icon: mdi-shield-lock
+            siteMonitor: http://127.0.0.1:9199/unit/docker-3x-ui
+            description: Xray VPN panel & proxy
         - Tailscale (S26 Ultra):
             icon: tailscale.png
             siteMonitor: http://127.0.0.1:9199/unit/tailscaled
