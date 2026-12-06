@@ -61,7 +61,7 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
   - [**Dozzle Agent**](https://dozzle.dev/): Lightweight log streaming agent connected by `kir-pi-primary` Dozzle Hub (Port `7007`).
   - [**Homepage**](https://gethomepage.dev/): Read-only declarative homelab dashboard linking all cluster services (Port `3001`).
   - [**Prowlarr**](https://prowlarr.com/): Indexer manager and tracker proxy syncing to Sonarr/Radarr (Port `9696`).
-  - [**Seerr**](https://github.com/seerr-team/seerr): Media request UI connected to Jellyfin/Sonarr/Radarr (Port `6055` -> container `5055`).
+  - [**3x-ui**](https://github.com/MHSanaei/3x-ui): Xray VPN panel, subscription server, and proxy (Ports `16802`, `20443`, `25482`).
   - [**SmartThings MQTT Bridge**](https://github.com/willyzha/smartthings-mqtt-bridge): SmartThings API-to-MQTT bridge for Home Assistant (Port `8765`).
 
 ---
@@ -439,7 +439,6 @@ Podroid's Alpine VM sits behind Android user-mode NAT, so each host-bound NixOS 
 ssh -p 9922 root@192.168.1.14 '
   cat <<'\''EOF'\'' > /mnt/persist/nixos/podroid-forwards.conf
 3001 3001 tcp
-6055 6055 tcp
 7007 7007 tcp
 7474 7474 tcp
 8765 8765 tcp
@@ -496,7 +495,7 @@ ssh -p 2222 root@192.168.1.14 '
     restore latest --target / --include /persist/docker
   systemctl restart \
     docker-autobrr docker-prowlarr \
-    docker-seerr docker-smartthings-mqtt-bridge
+    docker-smartthings-mqtt-bridge docker-3x-ui
 '
 ```
 
@@ -508,8 +507,8 @@ ssh -p 2222 root@192.168.1.14 '
 1. **Create persistent directories** with UID `1000:1000` ownership for non-root containers:
    ```bash
    ssh -p 2222 root@192.168.1.14 '
-     mkdir -p /persist/docker/{autobrr,prowlarr,seerr,smartthings-mqtt-bridge}
-     chown -R 1000:1000 /persist/docker/{autobrr,prowlarr,seerr}
+     mkdir -p /persist/docker/{autobrr,prowlarr,3x-ui,smartthings-mqtt-bridge}
+     chown -R 1000:1000 /persist/docker/{autobrr,prowlarr}
    '
    ```
 
@@ -520,7 +519,6 @@ ssh -p 2222 root@192.168.1.14 '
      - If migrating an existing `config.xml` from another host, ensure `<AllowedHosts>*</AllowedHosts>` (or `192.168.1.14`) is set so ASP.NET host filtering accepts LAN requests.
      - Under **Settings -> Apps**, set **Prowlarr Server** to `http://192.168.1.14:9696` for Sonarr (`http://192.168.1.10:8990`) and Radarr (`http://192.168.1.10:7878`), then sync apps.
      - Under **Settings -> Indexers -> FlareSolverr**, point the proxy to Unraid (`http://192.168.1.10:8191/`), as headless Chromium is too slow under QEMU TCG emulation.
-   - **Seerr (`http://192.168.1.14:6055/`)**: Stored in `/persist/docker/seerr` (maps host `:6055` -> container `:5055`). Connect Jellyfin (`192.168.1.10:8096`), Radarr (`192.168.1.10:7878`), and Sonarr (`192.168.1.10:8990`), and ensure SWAG's `jellyseerr.subdomain.conf` on both Kirkland Pis points `$upstream_app` to `192.168.1.14` (ports `6055`/`5055`).
    - **SmartThings MQTT Bridge (`http://192.168.1.14:8765/health`)**: Connects declaratively to HA Mosquitto VIP `192.168.1.9:1883` (`hosts/kir-s26-ultra/default.nix`). Copy or authenticate `storage_state.json` at `/persist/docker/smartthings-mqtt-bridge/storage_state.json`, then restart `docker-smartthings-mqtt-bridge`.
 
 </details>

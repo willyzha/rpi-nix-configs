@@ -49,7 +49,6 @@
       "/persist/docker/prowlarr/logs.db"
       "/persist/docker/prowlarr/logs.db-shm"
       "/persist/docker/prowlarr/logs.db-wal"
-      "/persist/docker/seerr/logs"
     ];
   };
 
@@ -90,26 +89,6 @@
       };
       volumes = [
         "/mnt/persist/nixos/persist/docker/prowlarr:/config"
-      ];
-      extraOptions = [
-        "--log-opt=max-size=5m"
-        "--log-opt=max-file=2"
-      ];
-    };
-
-    seerr = {
-      image = "seerr/seerr:latest";
-      autoStart = true;
-      log-driver = "json-file";
-      user = "1000:1000";
-      ports = [ "6055:5055" ];
-      environment = {
-        TZ = "America/Los_Angeles";
-        LOG_LEVEL = "info";
-        JELLYFIN_TYPE = "jellyfin";
-      };
-      volumes = [
-        "/mnt/persist/nixos/persist/docker/seerr:/app/config"
       ];
       extraOptions = [
         "--log-opt=max-size=5m"

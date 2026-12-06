@@ -188,11 +188,6 @@ let
             href: http://192.168.1.14:9696
             siteMonitor: http://192.168.1.14:9696/ping
             description: Indexer manager
-        - Seerr:
-            icon: overseerr.png
-            href: http://192.168.1.14:6055
-            siteMonitor: http://192.168.1.14:6055/api/v1/status
-            description: Media requests
         - SmartThings Bridge:
             icon: mdi-home-automation
             href: http://192.168.1.14:8765/health
