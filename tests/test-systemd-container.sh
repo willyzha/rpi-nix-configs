@@ -245,7 +245,7 @@ for host in "${TARGET_HOSTS[@]}"; do
       fi
       ;;
     kir-pi-primary|pi-primary)
-      KIR_PRI_UNITS=("adguardhome.service" "keepalived.service" "upsdrv.service" "upsd.service" "docker-swag.service" "docker-upswake.service" "cloudflare-dyndns.service" "docker-dozzle.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service" "unraid-nightly-wake.timer" "mdns-relay.service" "dlight-relay.service" "espresense-tracker.service")
+      KIR_PRI_UNITS=("adguardhome.service" "keepalived.service" "upsdrv.service" "upsd.service" "docker-swag.service" "docker-upswake.service" "cloudflare-dyndns.service" "docker-dozzle.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service" "mdns-relay.service" "dlight-relay.service" "espresense-tracker.service")
       for u in "${KIR_PRI_UNITS[@]}"; do
         if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
           echo -e "    ${RED}ERROR: Kirkland primary unit '${u}' not found in ${host} systemd configuration!${NC}" >&2

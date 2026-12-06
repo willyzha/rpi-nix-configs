@@ -70,7 +70,6 @@ pkgs.writeShellScriptBin "rpi-services-status" ''
   # Discover enabled recurring timer services (healthy if timer is active and last execution did not fail)
   TIMER_CANDIDATES=(
     "cloudflare-dyndns"
-    "unraid-nightly-wake"
     "restic-backups-persist"
   )
 
