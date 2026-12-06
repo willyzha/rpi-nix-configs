@@ -38,69 +38,51 @@ pkgs.writeShellScriptBin "rpi-set-swag" ''
     exit 1
   fi
 
-  CURRENT_HOST="$(cat /proc/sys/kernel/hostname 2>/dev/null || hostname)"
-  if [[ "$CURRENT_HOST" =~ ^(ott-pi|pi-remote) ]]; then
-    # DuckDNS setup for Ottawa
-    CURRENT_DUCK_TOKEN=""
-    if [ -f /persist/secrets/swag.env ]; then
-      CURRENT_DUCK_TOKEN=$(grep -E '^DUCKDNSTOKEN=' /persist/secrets/swag.env | cut -d= -f2- || true)
-    fi
-    PROMPT_TEXT="Enter DuckDNS Token"
-    if [ -n "$CURRENT_DUCK_TOKEN" ]; then
-      PROMPT_TEXT="$PROMPT_TEXT [press Enter to keep existing token]"
-    fi
-    read -rsp "$PROMPT_TEXT: " INPUT_DUCK_TOKEN
-    echo
-    DUCK_TOKEN="''${INPUT_DUCK_TOKEN:-$CURRENT_DUCK_TOKEN}"
-
-    mkdir -p /persist/secrets
-    cat <<EOF > /persist/secrets/swag.env
-URL=$URL
-EMAIL=$EMAIL
-DUCKDNSTOKEN=$DUCK_TOKEN
-EOF
-    chmod 600 /persist/secrets/swag.env
-    echo "==> Stored URL, EMAIL, and DUCKDNSTOKEN in /persist/secrets/swag.env"
-  else
-    # Cloudflare DNS setup for Kirkland
-    mkdir -p /persist/secrets
-    cat <<EOF > /persist/secrets/swag.env
+  # Cloudflare DNS setup for Kirkland
+  mkdir -p /persist/secrets
+  cat <<EOF > /persist/secrets/swag.env
 URL=$URL
 EMAIL=$EMAIL
 EOF
-    chmod 600 /persist/secrets/swag.env
-    echo "==> Stored URL and EMAIL in /persist/secrets/swag.env"
+  chmod 600 /persist/secrets/swag.env
+  echo "==> Stored URL and EMAIL in /persist/secrets/swag.env"
 
-    # 3. Cloudflare API Token
-    CF_DIR="/persist/docker/swag/config/dns-conf"
-    CF_INI="$CF_DIR/cloudflare.ini"
-    mkdir -p "$CF_DIR"
-    CURRENT_TOKEN=""
-    if [ -f "$CF_INI" ]; then
-      CURRENT_TOKEN=$(grep -E 'dns_cloudflare_api_token' "$CF_INI" | awk -F= '{gsub(/[ \t]/,"",$2); print $2}' || true)
-    fi
+  # 3. Cloudflare API Token
+  CF_DIR="/persist/docker/swag/config/dns-conf"
+  CF_INI="$CF_DIR/cloudflare.ini"
+  mkdir -p "$CF_DIR"
+  CURRENT_TOKEN=""
+  if [ -f "$CF_INI" ]; then
+    CURRENT_TOKEN=$(grep -E 'dns_cloudflare_api_token' "$CF_INI" | awk -F= '{gsub(/[ \t]/,"",$2); print $2}' || true)
+  fi
 
-    PROMPT_TEXT="Enter Cloudflare API Token"
-    if [ -n "$CURRENT_TOKEN" ]; then
-      PROMPT_TEXT="$PROMPT_TEXT [press Enter to keep existing token]"
-    fi
-    read -rsp "$PROMPT_TEXT: " INPUT_TOKEN
-    echo
+  PROMPT_TEXT="Enter Cloudflare API Token"
+  if [ -n "$CURRENT_TOKEN" ]; then
+    PROMPT_TEXT="$PROMPT_TEXT [press Enter to keep existing token]"
+  fi
+  read -rsp "$PROMPT_TEXT: " INPUT_TOKEN
+  echo
 
-    TOKEN="''${INPUT_TOKEN:-$CURRENT_TOKEN}"
-    if [ -n "$TOKEN" ]; then
-      cat <<EOF > "$CF_INI"
+  TOKEN="''${INPUT_TOKEN:-$CURRENT_TOKEN}"
+  if [ -n "$TOKEN" ]; then
+    cat <<EOF > "$CF_INI"
 dns_cloudflare_api_token = $TOKEN
 EOF
-      chmod 600 "$CF_INI"
-      echo -n "$TOKEN" > /persist/secrets/cloudflare-api-token
-      chmod 600 /persist/secrets/cloudflare-api-token
-      cat <<EOF > /persist/secrets/cloudflare.env
-CLOUDFLARE_API_TOKEN=$TOKEN
-EOF
-      chmod 600 /persist/secrets/cloudflare.env
-      echo "==> Stored Cloudflare token in $CF_INI and /persist/secrets/cloudflare.env"
+    chmod 600 "$CF_INI"
+    echo -n "$TOKEN" > /persist/secrets/cloudflare-api-token
+    chmod 600 /persist/secrets/cloudflare-api-token
+
+    # Update CLOUDFLARE_API_TOKEN in-place while preserving CLOUDFLARE_DOMAINS etc.
+    CF_ENV="/persist/secrets/cloudflare.env"
+    if [ -f "$CF_ENV" ]; then
+      grep -v -E '^[[:space:]]*CLOUDFLARE_API_TOKEN=' "$CF_ENV" > "$CF_ENV.tmp" || true
+      printf 'CLOUDFLARE_API_TOKEN=%s\n' "$TOKEN" >> "$CF_ENV.tmp"
+      mv "$CF_ENV.tmp" "$CF_ENV"
+    else
+      printf 'CLOUDFLARE_API_TOKEN=%s\n' "$TOKEN" > "$CF_ENV"
     fi
+    chmod 600 "$CF_ENV"
+    echo "==> Stored Cloudflare token in $CF_INI and $CF_ENV"
   fi
 
   # 4. Proxy Configurations Check & Reminder
@@ -155,7 +137,7 @@ EOF
   echo "==> SWAG credentials, hardened Nginx configs, and volume stubs successfully created in /persist."
   if command -v rpi-persist-save >/dev/null 2>&1; then
     echo "==> Committing SWAG secrets and proxy config to SD card..."
-    rpi-persist-save secrets/swag.env secrets/cloudflare.env docker/swag/config/dns-conf docker/swag/config/nginx/proxy-confs docker/swag/config/nginx/site-confs
+    rpi-persist-save secrets/swag.env secrets/cloudflare.env docker/swag/config/dns-conf docker/swag/config/nginx/proxy-confs docker/swag/config/nginx/site-confs docker/swag/logrotate
   fi
   if systemctl list-unit-files | grep -q cloudflare-dyndns.service; then
     echo "==> Triggering cloudflare-dyndns.service..."

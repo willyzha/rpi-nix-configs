@@ -6,6 +6,7 @@ let
   mdnsRelay = pkgs.writers.writePython3 "mdns-relay" {
     flakeIgnore = [ "E501" ];
   } ''
+    import fcntl
     import hashlib
     import select
     import socket
@@ -23,6 +24,21 @@ let
     MAX_PKTS_PER_SEC = 60
 
 
+    def get_iface_ip(ifname: str = "eth0") -> str:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            packed = fcntl.ioctl(
+                s.fileno(),
+                0x8915,  # SIOCGIFADDR
+                struct.pack("256s", ifname[:15].encode("utf-8")),
+            )
+            return socket.inet_ntoa(packed[20:24])
+        except OSError:
+            return "0.0.0.0"
+        finally:
+            s.close()
+
+
     def open_mcast_socket() -> socket.socket:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -32,8 +48,11 @@ let
             except OSError:
                 pass
         sock.bind(("0.0.0.0", MCAST_PORT))
-        mreq = struct.pack("4s4s", socket.inet_aton(MCAST_GROUP), socket.inet_aton("0.0.0.0"))
+        iface_ip = get_iface_ip("eth0") if ROLE == "lan" else "0.0.0.0"
+        mreq = struct.pack("4s4s", socket.inet_aton(MCAST_GROUP), socket.inet_aton(iface_ip))
         sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
+        if ROLE == "lan" and iface_ip != "0.0.0.0":
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(iface_ip))
         loop_val = 1 if ROLE == "remote" else 0
         sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, loop_val)
         sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)

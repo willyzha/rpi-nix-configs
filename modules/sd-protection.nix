@@ -168,11 +168,6 @@
     options = [ "nosuid" "nodev" "noatime" "mode=0755" "size=64M" ];
   };
 
-  systemd.services.adguardhome.serviceConfig = lib.mkIf (config.services ? adguardhome && config.services.adguardhome.enable) {
-    DynamicUser = lib.mkForce false;
-    User = "root";
-  };
-
   # Persistent Tailscale state: bind-mounted from /persist so auth and IP keys survive reboots
   fileSystems."/var/lib/tailscale" = lib.mkIf (config.services ? tailscale && config.services.tailscale.enable) {
     device = "/persist/var/lib/tailscale";
@@ -274,7 +269,6 @@
               "$TMP_PERSIST/etc/ssh" \
               "$TMP_PERSIST/var/lib/docker" \
               "$TMP_PERSIST/var/lib/tailscale" \
-              "$TMP_PERSIST/var/lib/AdGuardHome" \
               "$TMP_PERSIST/docker"
 
             chmod 700 "$TMP_PERSIST/secrets" "$TMP_PERSIST/secrets/wireguard"
@@ -297,7 +291,7 @@
               cat <<'EOF' > "$TMP_PERSIST/secrets/keepalived-auth.conf"
 authentication {
   auth_type PASS
-  auth_pass raspberry
+  auth_pass changeme
 }
 EOF
               chmod 600 "$TMP_PERSIST/secrets/keepalived-auth.conf"

@@ -24,7 +24,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
     if grep -q -E '(changeme|example\.com|192\.168\.1\.X|admin@example\.com|127\.0\.0\.1:51820|homeassistant\.local)' "$file" 2>/dev/null; then
       return 0
     fi
-    if grep -q -E 'HAMH_HOME_ASSISTANT_ACCESS_TOKEN=$|WYZE_EMAIL=$' "$file" 2>/dev/null; then
+    if grep -q -E 'HAMH_HOME_ASSISTANT_ACCESS_TOKEN=$|WYZE_EMAIL=$|UNRAID_MAC=$|DEVICES=$|HOMEPAGE_VAR_XUI_URL=$' "$file" 2>/dev/null; then
       return 0
     fi
     return 1
@@ -61,12 +61,14 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
         check_secret "/persist/secrets/nut-monuser-password" "NUT UPS Password"
         check_secret "/persist/secrets/cloudflare.env" "Cloudflare DDNS Config"
         check_secret "/persist/secrets/espresense-tracker.env" "ESPresense Tracker"
+        check_secret "/persist/secrets/unraid-wol.env" "Unraid WoL Proxy"
         ;;
       kir-pi-secondary|pi-secondary)
         check_secret "/persist/secrets/keepalived-auth.conf" "Keepalived VRRP Auth"
         check_secret "/persist/secrets/cloudflare.env" "Cloudflare DDNS Config"
         check_secret "/persist/secrets/wireguard/private.key" "WireGuard Server Key"
         check_secret "/persist/secrets/matter-hub.env" "Matter Hub Config"
+        check_secret "/persist/secrets/unraid-wol.env" "Unraid WoL Proxy"
         ;;
       ott-pi-primary|ott-pi|pi-remote)
         check_secret "/persist/secrets/wg0.conf" "WireGuard Client Config"
@@ -74,6 +76,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
         check_secret "/persist/secrets/wyze-bridge.env" "Wyze Bridge Config"
         ;;
       kir-s26-ultra|s26-ultra|podroid)
+        check_secret "/persist/secrets/homepage.env" "Homepage Secret Vars"
         check_secret "/persist/docker/smartthings-mqtt-bridge/storage_state.json" "SmartThings Bridge Session"
         ;;
       kir-pixel9-pro|pixel9-pro)
@@ -84,11 +87,13 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
     exit 0
   fi
 
-  # Initialize secret directories and remount read-write if necessary
+  # Initialize secret directories and remount read-write if necessary (bare-metal Pis only)
   rpi-init-secrets
-  mount -o remount,rw / 2>/dev/null || true
-  if mountpoint -q /boot/firmware; then
-    mount -o remount,rw /boot/firmware 2>/dev/null || true
+  if [ ! -f /.dockerenv ]; then
+    mount -o remount,rw / 2>/dev/null || true
+    if mountpoint -q /boot/firmware; then
+      mount -o remount,rw /boot/firmware 2>/dev/null || true
+    fi
   fi
 
   # Function to prompt text input and save to file
@@ -200,7 +205,8 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
       run_wizard "/persist/secrets/keepalived-auth.conf" "rpi-set-keepalived-auth" "Keepalived VRRP Authentication"
       run_wizard "/persist/secrets/nut-monuser-password" "rpi-set-nut-password" "NUT UPS Monitor Password"
       run_wizard "/persist/secrets/cloudflare.env" "rpi-set-cloudflare" "Cloudflare Dynamic DNS Setup"
-      prompt_file "/persist/secrets/espresense-tracker.env" "ESPresense Tracker Config" "MQTT_HOST=\nMQTT_PORT=\nMQTT_USER=\nMQTT_PASS=\n"
+      prompt_file "/persist/secrets/espresense-tracker.env" "ESPresense Tracker Config" "MQTT_HOST=192.168.1.9\nMQTT_PORT=1883\nMQTT_USER=\nMQTT_PASSWORD=\nDEVICES=\n"
+      prompt_file "/persist/secrets/unraid-wol.env" "Unraid Wake-on-LAN Config" "UNRAID_IP=192.168.1.10\nUNRAID_MAC=\n"
       ;;
     kir-pi-secondary|pi-secondary)
       run_wizard "/persist/secrets/keepalived-auth.conf" "rpi-set-keepalived-auth" "Keepalived VRRP Authentication"
@@ -215,6 +221,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
         echo "  [✓] WireGuard private key already exists."
       fi
       run_wizard "/persist/secrets/matter-hub.env" "rpi-set-matter-hub" "Home Assistant Matter Hub Setup"
+      prompt_file "/persist/secrets/unraid-wol.env" "Unraid Wake-on-LAN Config" "UNRAID_IP=192.168.1.10\nUNRAID_MAC=\n"
       ;;
     ott-pi-primary|ott-pi|pi-remote)
       prompt_file "/persist/secrets/wg0.conf" "WireGuard Full Client Config" "[Interface]\nPrivateKey = ...\nAddress = ...\n\n[Peer]\nPublicKey = ...\nEndpoint = ...\nAllowedIPs = 0.0.0.0/0\n"
@@ -222,6 +229,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
       prompt_file "/persist/secrets/wyze-bridge.env" "Wyze Bridge Config" "WYZE_EMAIL=\nWYZE_PASSWORD=\nAPI_ID=\nAPI_KEY=\n"
       ;;
     kir-s26-ultra|s26-ultra|podroid)
+      prompt_file "/persist/secrets/homepage.env" "Homepage Secret Vars" "HOMEPAGE_VAR_XUI_URL=http://192.168.1.14:25482/\nHOMEPAGE_VAR_DOMAIN=example.com\n"
       echo "  [i] Container appdata lives directly under /persist/docker/{autobrr,prowlarr,3x-ui,smartthings-mqtt-bridge}."
       echo "  [i] Place SmartThings storage_state.json at /persist/docker/smartthings-mqtt-bridge/storage_state.json."
       ;;
@@ -242,21 +250,23 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
     echo "Direct persistent storage detected (/persist); no overlay commit required."
   fi
   
-  echo "Restoring read-only mounts..."
-  sync
-  if mountpoint -q /boot/firmware; then
-    mount -o remount,ro /boot/firmware 2>/dev/null || true
+  if [ ! -f /.dockerenv ]; then
+    echo "Restoring read-only mounts..."
+    sync
+    if mountpoint -q /boot/firmware; then
+      mount -o remount,ro /boot/firmware 2>/dev/null || true
+    fi
+    mount -o remount,ro / 2>/dev/null || true
   fi
-  mount -o remount,ro / 2>/dev/null || true
-  
+
   echo "Restarting services with newly configured credentials..."
   systemctl reset-failed || true
-  for svc in rpi-mqtt-monitor mosquitto wg-quick-wg0 wireguard-wg0 keepalived nut-server nut-monitor; do
+  for svc in rpi-mqtt-monitor mosquitto wg-quick-wg0 wireguard-wg0 keepalived upsdrv upsd espresense-tracker unraid-wol-proxy cloudflare-dyndns; do
     if systemctl list-unit-files "$svc.service" &>/dev/null; then
       systemctl restart "$svc.service" 2>/dev/null || true
     fi
   done
-  if systemctl is-active docker >/dev/null 2>&1; then
+  if systemctl is-active docker >/dev/null 2>&1 || [ -S /run/docker.sock ]; then
     for c_svc in $(systemctl list-units --type=service --state=loaded --plain --no-legend "docker-*" 2>/dev/null | awk '{print $1}'); do
       systemctl restart "$c_svc" 2>/dev/null || true
     done

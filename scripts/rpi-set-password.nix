@@ -8,13 +8,15 @@ pkgs.writeShellScriptBin "rpi-set-password" ''
     exit 1
   fi
   TARGET_USER="''${1:-pi}"
-  echo "==> Remounting / as Read-Write..."
-  mount -o remount,rw /
-  cleanup() {
-    echo "==> Restoring / as Read-Only..."
-    mount -o remount,ro / || true
-  }
-  trap cleanup EXIT
+  if [ ! -f /.dockerenv ]; then
+    echo "==> Remounting / as Read-Write..."
+    mount -o remount,rw /
+    cleanup() {
+      echo "==> Restoring / as Read-Only..."
+      mount -o remount,ro / || true
+    }
+    trap cleanup EXIT
+  fi
   echo "==> Setting password for user '$TARGET_USER'..."
   passwd "$TARGET_USER"
   echo "==> Password successfully updated and saved to disk."

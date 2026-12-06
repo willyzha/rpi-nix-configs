@@ -16,9 +16,6 @@ Host *
     ConnectTimeout 10
 EOF
 
-# Install nixos-rebuild CLI tool in builder environment
-RUN nix-env -f '<nixpkgs>' -iA nixos-rebuild 2>/dev/null || true
-
 # Copy and setup deployment entrypoint script
 COPY docker/deploy.sh /usr/local/bin/deploy
 RUN chmod +x /usr/local/bin/deploy

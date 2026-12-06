@@ -197,7 +197,7 @@ in
 
     targetHost = lib.mkOption {
       type = lib.types.str;
-      default = "192.168.1.39";
+      default = "192.168.20.215";
       description = "Target dLight lamp IP address.";
     };
 

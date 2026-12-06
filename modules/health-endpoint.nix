@@ -9,24 +9,35 @@ let
     import re
     import socket
     import subprocess
+    import threading
+    import time
     from urllib.parse import urlparse
 
     SYSTEMCTL = "${pkgs.systemd}/bin/systemctl"
     IP_CMD = "${pkgs.iproute2}/bin/ip"
     UNIT_RE = re.compile(r"^[A-Za-z0-9._@-]{1,64}$")
+    UNIT_CACHE_TTL = 15.0
+    _unit_cache: dict[str, tuple[float, bool, str]] = {}
+    _unit_lock = threading.Lock()
 
 
     def check_unit(name: str) -> tuple[bool, str]:
         if not UNIT_RE.fullmatch(name):
             return False, "invalid unit"
+        now = time.monotonic()
+        with _unit_lock:
+            cached = _unit_cache.get(name)
+            if cached and now - cached[0] < UNIT_CACHE_TTL:
+                return cached[1], cached[2]
+
         active = subprocess.run(
             [SYSTEMCTL, "is-active", "--quiet", name],
             timeout=5,
             check=False,
         ).returncode == 0
         if not active:
-            return False, f"{name}: inactive"
-        if name.endswith(".timer"):
+            ok, msg = False, f"{name}: inactive"
+        elif name.endswith(".timer"):
             svc = name[:-6] + ".service"
             failed = subprocess.run(
                 [SYSTEMCTL, "is-failed", "--quiet", svc],
@@ -34,8 +45,15 @@ let
                 check=False,
             ).returncode == 0
             if failed:
-                return False, f"{svc}: failed"
-        return True, f"{name}: active"
+                ok, msg = False, f"{svc}: failed"
+            else:
+                ok, msg = True, f"{name}: active"
+        else:
+            ok, msg = True, f"{name}: active"
+
+        with _unit_lock:
+            _unit_cache[name] = (now, ok, msg)
+        return ok, msg
 
 
     def check_tcp(port_str: str) -> tuple[bool, str]:

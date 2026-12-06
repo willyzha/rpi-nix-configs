@@ -38,19 +38,40 @@
   };
 
   # Restic daily backup of persistent NixOS state, Tailscale state, and container appdata
+  services.restic-backup-cluster.sqliteDatabases = [
+    "/persist/docker/prowlarr/prowlarr.db"
+    "/persist/docker/autobrr/autobrr.db"
+    "/persist/docker/3x-ui/db/x-ui.db"
+  ];
+
   services.restic.backups.persist = {
     paths = [
       "/persist"
       "/var/lib/tailscale"
     ];
+    extraBackupArgs = [ ];
     exclude = [
       "/persist/var/cache"
       "/persist/docker/prowlarr/logs"
       "/persist/docker/prowlarr/Backups"
+      "/persist/docker/prowlarr/prowlarr.db"
+      "/persist/docker/prowlarr/prowlarr.db-wal"
+      "/persist/docker/prowlarr/prowlarr.db-shm"
       "/persist/docker/prowlarr/logs.db"
       "/persist/docker/prowlarr/logs.db-shm"
       "/persist/docker/prowlarr/logs.db-wal"
+      "/persist/docker/autobrr/autobrr.db"
+      "/persist/docker/autobrr/autobrr.db-wal"
+      "/persist/docker/autobrr/autobrr.db-shm"
+      "/persist/docker/3x-ui/db/x-ui.db"
+      "/persist/docker/3x-ui/db/x-ui.db-wal"
+      "/persist/docker/3x-ui/db/x-ui.db-shm"
     ];
+  };
+
+  systemd.services."restic-backups-persist".serviceConfig = {
+    MemoryMax = "512M";
+    MemoryHigh = "400M";
   };
 
   # ---------------------------------------------------------------------------

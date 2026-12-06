@@ -75,7 +75,8 @@ in {
   config = mkIf cfg.enable {
     systemd.services.espresense-tracker = {
       description = "ESPresense Simple MQTT Tracker";
-      after = [ "network.target" ];
+      after = [ "network-online.target" "mosquitto.service" ];
+      wants = [ "network-online.target" ];
       wantedBy = [ "multi-user.target" ];
 
       environment = {
@@ -90,10 +91,10 @@ in {
       };
 
       script = ''
-        if [ -n "${if cfg.mqttPasswordFile != null then cfg.mqttPasswordFile else ""}" ]; then
-          export MQTT_PASSWORD=$(cat "${if cfg.mqttPasswordFile != null then cfg.mqttPasswordFile else ""}")
+        if [ -n "''${CREDENTIALS_DIRECTORY:-}" ] && [ -f "''${CREDENTIALS_DIRECTORY}/mqtt_password" ]; then
+          export MQTT_PASSWORD=$(cat "''${CREDENTIALS_DIRECTORY}/mqtt_password")
         fi
-        
+
         exec ${pythonEnv}/bin/python ${trackerScript}
       '';
 
@@ -101,7 +102,9 @@ in {
         Restart = "always";
         RestartSec = "10s";
         DynamicUser = true;
-      } // (optionalAttrs (cfg.envFile != null) {
+      } // (optionalAttrs (cfg.mqttPasswordFile != null) {
+        LoadCredential = [ "mqtt_password:${toString cfg.mqttPasswordFile}" ];
+      }) // (optionalAttrs (cfg.envFile != null) {
         EnvironmentFile = [ "-${cfg.envFile}" ];
       });
     };

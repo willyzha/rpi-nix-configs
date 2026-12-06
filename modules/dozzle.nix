@@ -9,6 +9,7 @@ let
   commonExtraOptions = [
     "--network=host"
     "--read-only"
+    "--memory=${if cfg.role == "hub" then "64m" else "48m"}"
     "--tmpfs=/tmp:size=8M"
     "--tmpfs=/data:size=4M,mode=1777"
   ] ++ logOpts;

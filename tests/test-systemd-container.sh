@@ -41,40 +41,38 @@ echo -e "  Workspace       : ${WORKSPACE_DIR}"
 echo -e "${BLUE}----------------------------------------------------------------${NC}\n"
 
 # ------------------------------------------------------------------------------
-# Phase 1: Nix Flake Evaluation Check
+# Phase 1 & 2: Batch Evaluate & Build System Toplevel Closures in Parallel
 # ------------------------------------------------------------------------------
-echo -e "${GREEN}==> [Phase 1/4] Checking Nix flake evaluation...${NC}"
+echo -e "${GREEN}==> [Phase 1-2/4] Evaluating & building system toplevel closures (${TARGET_HOSTS[*]})...${NC}"
+declare -A TOPLEVELS
+BUILD_ATTRS=()
+for host in "${TARGET_HOSTS[@]}"; do
+  BUILD_ATTRS+=(".#nixosConfigurations.${host}.config.system.build.toplevel")
+done
+
+START_TIME=$(date +%s)
+mapfile -t BUILT_PATHS < <(nix build \
+  --extra-experimental-features "nix-command flakes" \
+  --option extra-platforms "aarch64-linux armv7l-linux" \
+  --no-link \
+  --print-out-paths \
+  "${BUILD_ATTRS[@]}")
+DURATION=$(( $(date +%s) - START_TIME ))
 
 for host in "${TARGET_HOSTS[@]}"; do
-  echo -e "  Evaluating NixOS configuration for ${BOLD}${host}${NC}..."
-  if ! nix eval --extra-experimental-features "nix-command flakes" ".#nixosConfigurations.${host}.config.networking.hostName" >/dev/null; then
-    echo -e "  ${RED}FAILED: Configuration ${host} failed flake evaluation!${NC}" >&2
+  for p in "${BUILT_PATHS[@]}"; do
+    if [[ "$p" == *"-nixos-system-${host}-"* ]]; then
+      TOPLEVELS["$host"]="$p"
+      echo -e "  ${GREEN}✓${NC} Ready ${host} -> ${BOLD}${p}${NC}"
+      break
+    fi
+  done
+  if [ -z "${TOPLEVELS[$host]:-}" ]; then
+    echo -e "  ${RED}FAILED: Could not locate built toplevel for '${host}'!${NC}" >&2
     exit 1
   fi
-  echo -e "  ${GREEN}✓${NC} ${host} evaluation successful."
 done
-
-# ------------------------------------------------------------------------------
-# Phase 2: Build System Toplevel Closures
-# ------------------------------------------------------------------------------
-echo -e "\n${GREEN}==> [Phase 2/4] Building system toplevel closures...${NC}"
-declare -A TOPLEVELS
-
-for host in "${TARGET_HOSTS[@]}"; do
-  echo -e "  Building toplevel closure for ${BOLD}${host}${NC}..."
-  START_TIME=$(date +%s)
-  
-  TOPLEVEL=$(nix build \
-    --extra-experimental-features "nix-command flakes" \
-    --option extra-platforms "aarch64-linux armv7l-linux" \
-    --no-link \
-    --print-out-paths \
-    ".#nixosConfigurations.${host}.config.system.build.toplevel")
-  
-  DURATION=$(( $(date +%s) - START_TIME ))
-  echo -e "  ${GREEN}✓${NC} Built ${host} in ${DURATION}s -> ${BOLD}${TOPLEVEL}${NC}"
-  TOPLEVELS["$host"]="$TOPLEVEL"
-done
+echo -e "  ${GREEN}✓${NC} All ${#TARGET_HOSTS[@]} closure(s) evaluated & built in ${DURATION}s."
 
 # ------------------------------------------------------------------------------
 # Phase 3: Activation, Secrets Initialization, and Onboarding Check
@@ -116,7 +114,7 @@ for host in "${TARGET_HOSTS[@]}"; do
     fi
 
     # Common core secrets
-    for s in mqtt.env swag.env restic-password; do
+    for s in mqtt.env restic-password; do
       if [ ! -f "${temp_persist}/secrets/$s" ]; then
         echo "    ERROR: Expected core secret ${temp_persist}/secrets/$s is missing!" >&2
         return 1
@@ -140,7 +138,7 @@ for host in "${TARGET_HOSTS[@]}"; do
         fi
         ;;
       kir-pi-primary|pi-primary)
-        for s in keepalived-auth.conf nut-monuser-password cloudflare.env; do
+        for s in swag.env keepalived-auth.conf nut-monuser-password cloudflare.env unraid-wol.env; do
           if [ ! -f "${temp_persist}/secrets/$s" ]; then
             echo "    ERROR: Expected Kirkland primary secret ${temp_persist}/secrets/$s is missing!" >&2
             return 1
@@ -148,12 +146,18 @@ for host in "${TARGET_HOSTS[@]}"; do
         done
         ;;
       kir-pi-secondary|pi-secondary)
-        for s in keepalived-auth.conf wireguard/private.key cloudflare.env matter-hub.env; do
+        for s in swag.env keepalived-auth.conf wireguard/private.key cloudflare.env matter-hub.env unraid-wol.env; do
           if [ ! -f "${temp_persist}/secrets/$s" ]; then
             echo "    ERROR: Expected Kirkland secondary secret ${temp_persist}/secrets/$s is missing!" >&2
             return 1
           fi
         done
+        ;;
+      kir-s26-ultra|s26-ultra|podroid)
+        if [ ! -f "${temp_persist}/secrets/homepage.env" ]; then
+          echo "    ERROR: Expected S26 Ultra secret ${temp_persist}/secrets/homepage.env is missing!" >&2
+          return 1
+        fi
         ;;
     esac
 
@@ -161,19 +165,15 @@ for host in "${TARGET_HOSTS[@]}"; do
     sed "s|/persist|${temp_persist}|g" "${toplevel}/sw/bin/rpi-onboard" | bash -s -- --check
 
     echo "    [5] Validating custom scripts syntax..."
-    bash -n "${toplevel}/sw/bin/rpi-check-update"
-    bash -n "${toplevel}/sw/bin/rpi-persist-save"
-    bash -n "${toplevel}/sw/bin/rpi-mqtt-monitor"
-    bash -n "${toplevel}/sw/bin/rpi-services-status"
-    bash -n "${toplevel}/sw/bin/rpi-rebuild"
-    bash -n "${toplevel}/sw/bin/rpi-set-cloudflare"
-    bash -n "${toplevel}/sw/bin/rpi-add-ssh-key"
-    bash -n "${toplevel}/sw/bin/rpi-wg-client"
+    for script_path in "${toplevel}/sw/bin"/rpi-*; do
+      [ -e "$script_path" ] || continue
+      bash -n "$script_path"
+    done
 
     echo "    [6] Validating Tailscale binary version..."
     TS_VER=$("${toplevel}/sw/bin/tailscale" version | head -n 1)
     echo "        Tailscale version: ${TS_VER}"
-    if [[ ! "$TS_VER" =~ ^1\.(10[2-9]|[1-9][0-9]{2}) ]]; then
+    if [ "$(printf '%s\n' "1.102.4" "$TS_VER" | sort -V | head -n 1)" != "1.102.4" ]; then
       echo "    ERROR: Tailscale version '$TS_VER' is vulnerable (< 1.102.4)!" >&2
       return 1
     fi
@@ -202,7 +202,7 @@ for host in "${TARGET_HOSTS[@]}"; do
   done
 
   if [[ "$host" != "kir-s26-ultra" && "$host" != "s26-ultra" && "$host" != "podroid" && "$host" != "kir-pixel9-pro" && "$host" != "pixel9-pro" ]]; then
-    PI_UNITS=("adguardhome.service" "rpi-mqtt-monitor.service" "init-persist.service")
+    PI_UNITS=("rpi-mqtt-monitor.service" "init-persist.service" "restic-backups-persist.timer")
     for u in "${PI_UNITS[@]}"; do
       if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
         echo -e "    ${RED}ERROR: Pi unit '${u}' not found in ${host} systemd configuration!${NC}" >&2
@@ -232,16 +232,20 @@ for host in "${TARGET_HOSTS[@]}"; do
       done
       ;;
     ott-pi-primary|ott-pi|pi-remote)
-      OTT_UNITS=("wg-quick-wg0.service" "mosquitto.service" "docker-matter-hub.service" "docker-wyze-bridge.service")
+      OTT_UNITS=("wg-quick-wg0.service" "mosquitto.service" "bluetooth.service" "docker-matter-hub.service" "docker-wyze-bridge.service" "docker-room-assistant.service")
       for u in "${OTT_UNITS[@]}"; do
         if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
           echo -e "    ${RED}ERROR: Ottawa unit '${u}' not found in ${host} systemd configuration!${NC}" >&2
           exit 1
         fi
       done
+      if [ -e "${toplevel}/etc/systemd/system/adguardhome.service" ]; then
+        echo -e "    ${RED}ERROR: Unexpected phantom adguardhome.service present on ${host}!${NC}" >&2
+        exit 1
+      fi
       ;;
     kir-pi-primary|pi-primary)
-      KIR_PRI_UNITS=("keepalived.service" "upsdrv.service" "upsd.service" "docker-swag.service" "docker-upswake.service" "cloudflare-dyndns.service" "docker-dozzle.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service" "unraid-nightly-wake.timer" "mdns-relay.service" "dlight-relay.service")
+      KIR_PRI_UNITS=("adguardhome.service" "keepalived.service" "upsdrv.service" "upsd.service" "docker-swag.service" "docker-upswake.service" "cloudflare-dyndns.service" "docker-dozzle.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service" "unraid-nightly-wake.timer" "mdns-relay.service" "dlight-relay.service" "espresense-tracker.service")
       for u in "${KIR_PRI_UNITS[@]}"; do
         if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
           echo -e "    ${RED}ERROR: Kirkland primary unit '${u}' not found in ${host} systemd configuration!${NC}" >&2
@@ -250,7 +254,7 @@ for host in "${TARGET_HOSTS[@]}"; do
       done
       ;;
     kir-pi-secondary|pi-secondary)
-      KIR_SEC_UNITS=("keepalived.service" "wireguard-wg0.service" "docker-swag.service" "cloudflare-dyndns.service" "docker-matter-hub.service" "docker-dozzle-agent.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service" "btproxy.service")
+      KIR_SEC_UNITS=("adguardhome.service" "keepalived.service" "wireguard-wg0.service" "docker-swag.service" "cloudflare-dyndns.service" "docker-matter-hub.service" "docker-dozzle-agent.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service" "btproxy.service")
       for u in "${KIR_SEC_UNITS[@]}"; do
         if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
           echo -e "    ${RED}ERROR: Kirkland secondary unit '${u}' not found in ${host} systemd configuration!${NC}" >&2

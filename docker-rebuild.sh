@@ -82,20 +82,24 @@ resolve_host_to_ip() {
   return 1
 }
 
-# Skip remote IP resolution for local actions (build-only, build, image, shell, bash)
+# Skip remote IP resolution for help or local actions (build-only, build, image, shell, bash, test-container)
 IS_LOCAL_ACTION=false
+POSITIONAL_ARGS=()
 for arg in "$@"; do
-  if [[ "$arg" =~ ^(build-only|build|image|shell|bash|test-container)$ ]]; then
+  if [[ "$arg" =~ ^(build-only|build|image|shell|bash|test-container|help|-h|--help)$ ]]; then
     IS_LOCAL_ACTION=true
-    break
   fi
+  case "$arg" in
+    --force|-f|--confirm|--yes|-y) ;;
+    *) POSITIONAL_ARGS+=("$arg") ;;
+  esac
 done
 
 # Resolve target IP from host DNS/mDNS if a target hostname was provided and not a local-only action
-if [ "$IS_LOCAL_ACTION" = "false" ] && [ "$#" -gt 0 ]; then
-  # 1. Check if any argument is an explicit IP address
+if [ "$IS_LOCAL_ACTION" = "false" ] && [ "${#POSITIONAL_ARGS[@]}" -gt 0 ]; then
+  # 1. Check if any positional argument is an explicit IP address
   EXPLICIT_IP=""
-  for arg in "$@"; do
+  for arg in "${POSITIONAL_ARGS[@]}"; do
     if [[ "$arg" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
       EXPLICIT_IP="$arg"
       break
@@ -105,18 +109,18 @@ if [ "$IS_LOCAL_ACTION" = "false" ] && [ "$#" -gt 0 ]; then
   if [ -n "$EXPLICIT_IP" ]; then
     export TARGET_IP="$EXPLICIT_IP"
   else
-    FIRST_ARG="$1"
+    FIRST_ARG="${POSITIONAL_ARGS[0]}"
     if [[ ! "$FIRST_ARG" =~ ^(boot|switch|test|dry-build|dry-activate)$ ]]; then
       if RESOLVED_IP=$(resolve_host_to_ip "$FIRST_ARG"); then
         export TARGET_IP="$RESOLVED_IP"
         echo "Host DNS/mDNS resolved '${FIRST_ARG}' -> ${TARGET_IP}"
-      elif [[ ! "$FIRST_ARG" =~ ^(help|-h|--help)$ ]]; then
+      else
         echo "Error: DNS/mDNS resolution failed for '${FIRST_ARG}'." >&2
         echo "Please specify the IP address directly (e.g. ./docker-rebuild.sh <IP_ADDRESS> [ACTION])." >&2
         exit 1
       fi
-    elif [ "$#" -gt 1 ]; then
-      SECOND_ARG="$2"
+    elif [ "${#POSITIONAL_ARGS[@]}" -gt 1 ]; then
+      SECOND_ARG="${POSITIONAL_ARGS[1]}"
       if RESOLVED_IP=$(resolve_host_to_ip "$SECOND_ARG"); then
         export TARGET_IP="$RESOLVED_IP"
         echo "Host DNS/mDNS resolved '${SECOND_ARG}' -> ${TARGET_IP}"
@@ -129,8 +133,12 @@ if [ "$IS_LOCAL_ACTION" = "false" ] && [ "$#" -gt 0 ]; then
   fi
 fi
 
-# Execute rebuild service inside container
+# Execute rebuild service inside container (skip binfmt dependency if qemu-aarch64 is already registered)
 if [[ "${TARGET_IP:-}" == "192.168.1.14" || "${TARGET_IP:-}" == "192.168.1.15" ]] && [ -z "${TARGET_PORT:-}" ]; then
   export TARGET_PORT="2222"
 fi
-exec $COMPOSE_CMD run --rm rebuild "$@"
+RUN_FLAGS=(--rm)
+if [ -f /proc/sys/fs/binfmt_misc/qemu-aarch64 ]; then
+  RUN_FLAGS+=(--no-deps)
+fi
+exec $COMPOSE_CMD run "${RUN_FLAGS[@]}" rebuild "$@"

@@ -20,11 +20,14 @@ pkgs.writeShellScriptBin "rpi-services-status" ''
     "adguardhome"
     "tailscaled"
     "sshd"
+    "upsdrv"
     "upsd"
     "mosquitto"
     "espresense-tracker"
     "wireguard-wg0"
     "wg-quick-wg0"
+    "bluetooth"
+    "tailscale-lan-route-fix"
     "rpi-health-endpoint"
     "unraid-wol-proxy"
     "mdns-relay"
@@ -38,14 +41,16 @@ pkgs.writeShellScriptBin "rpi-services-status" ''
     fi
   done
 
-  # Deduplicate and normalize service names (strip .service suffix)
+  # Deduplicate and canonicalize systemd aliases (e.g. wireguard-wg0 -> wg-quick-wg0)
   UNIQUE_SERVICES=()
   declare -A SEEN
   for s in "''${SERVICES[@]}"; do
-    s="''${s%.service}"
-    if [ -z "''${SEEN[$s]:-}" ]; then
-      SEEN["$s"]=1
-      UNIQUE_SERVICES+=("$s")
+    canon=$(systemctl show -p Id --value "$s" 2>/dev/null || echo "$s")
+    canon="''${canon%.service}"
+    [ -n "$canon" ] || canon="''${s%.service}"
+    if [ -z "''${SEEN[$canon]:-}" ]; then
+      SEEN["$canon"]=1
+      UNIQUE_SERVICES+=("$canon")
     fi
   done
 
@@ -66,6 +71,7 @@ pkgs.writeShellScriptBin "rpi-services-status" ''
   TIMER_CANDIDATES=(
     "cloudflare-dyndns"
     "unraid-nightly-wake"
+    "restic-backups-persist"
   )
 
   for candidate in "''${TIMER_CANDIDATES[@]}"; do

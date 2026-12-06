@@ -13,7 +13,6 @@ services:
       context: .
       dockerfile: docker/Dockerfile
     image: rpi-nix-builder:latest
-    container_name: rpi-nix-builder
     depends_on:
       binfmt:
         condition: service_completed_successfully
@@ -45,7 +44,6 @@ services:
       context: .
       dockerfile: docker/Dockerfile
     image: rpi-nix-builder:latest
-    container_name: rpi-nix-shell
     depends_on:
       binfmt:
         condition: service_completed_successfully

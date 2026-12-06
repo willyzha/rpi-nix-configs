@@ -32,7 +32,7 @@ Options:
   -l, --list         List all configured clients and IP allocations
   -d, --delete <NAME> Remove a client and revoke its access
   --ip <OCTET>       Manually specify host IP octet (e.g. 5 for 10.13.13.5)
-  --endpoint <HOST>  Specify server endpoint (e.g. wzhang.dev or 192.168.1.12)
+  --endpoint <HOST>  Specify server endpoint (e.g. vpn.example.com or 192.168.1.12)
   --local            Use local Pi IP (192.168.1.12) as endpoint for on-prem LAN
   --full-tunnel      Route all client internet traffic (AllowedIPs = 0.0.0.0/0)
   -h, --help         Display this help message
@@ -181,9 +181,9 @@ EOF
         fi
         CLIENT_NAME="$1"
         shift
-        if [ ''${1:-} = "--qr" ] || [ ''${1:-} = "-q" ]; then
+        if [ "''${1:-}" = "--qr" ] || [ "''${1:-}" = "-q" ]; then
           OUTPUT_MODE="qr"
-        elif [ ''${1:-} = "--conf" ] || [ ''${1:-} = "-c" ]; then
+        elif [ "''${1:-}" = "--conf" ] || [ "''${1:-}" = "-c" ]; then
           OUTPUT_MODE="conf"
         fi
         show_client "$CLIENT_NAME" "$OUTPUT_MODE"
@@ -199,6 +199,10 @@ EOF
         ;;
       --ip)
         shift
+        if [ $# -eq 0 ]; then
+          echo "Error: --ip requires an IP octet." >&2
+          exit 1
+        fi
         CUSTOM_IP="$1"
         shift
         ;;
@@ -267,7 +271,7 @@ EOF
     exit 1
   fi
 
-  SERVER_PORT="51820"
+  SERVER_PORT="51821"
   if command -v ${pkgs.wireguard-tools}/bin/wg >/dev/null 2>&1; then
     ACTIVE_PORT=$(${pkgs.wireguard-tools}/bin/wg show wg0 listen-port 2>/dev/null || true)
     [ -n "$ACTIVE_PORT" ] && SERVER_PORT="$ACTIVE_PORT"
@@ -284,10 +288,11 @@ EOF
       SERVER_ENDPOINT=$(grep -E '^[[:space:]]*URL=' /persist/secrets/swag.env | cut -d= -f2- | tr -d '\r\n[:space:]' || true)
     fi
     if [ -z "$SERVER_ENDPOINT" ] && [ -f "/persist/secrets/cloudflare.env" ]; then
-      SERVER_ENDPOINT=$(grep -E '^[[:space:]]*CLOUDFLARE_DOMAINS=' /persist/secrets/cloudflare.env | head -n 1 | awk '{gsub(/["\047]/, ""); print $1}' || true)
+      SERVER_ENDPOINT=$(grep -E '^[[:space:]]*CLOUDFLARE_DOMAINS=' /persist/secrets/cloudflare.env | head -n 1 | cut -d= -f2- | tr -d '"' | tr -d "'" | awk -F'[ ,]+' '{print $1}' | tr -d '\r\n[:space:]' || true)
     fi
     if [ -z "$SERVER_ENDPOINT" ]; then
-      SERVER_ENDPOINT="wzhang.dev"
+      echo "Error: Could not auto-detect public domain from /persist/secrets/swag.env or cloudflare.env. Pass --endpoint <HOST>." >&2
+      exit 1
     fi
   fi
 

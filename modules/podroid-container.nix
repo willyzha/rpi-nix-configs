@@ -19,9 +19,6 @@
   networking.useDHCP = lib.mkForce false;
   networking.interfaces.eth0.useDHCP = lib.mkForce false;
 
-  # Prevent privileged container from applying bare-metal panic/ARP/VM sysctls to Podroid's host kernel
-  systemd.services.systemd-sysctl.enable = lib.mkForce false;
-
   # Prevent EBUSY errors on Docker bind-mounted /etc/{resolv.conf,hosts,hostname}
   networking.useHostResolvConf = lib.mkForce false;
   networking.resolvconf.enable = lib.mkForce false;
@@ -54,9 +51,30 @@
   virtualisation.docker.package = pkgs.docker-client;
   virtualisation.oci-containers.backend = lib.mkDefault "docker";
 
+  # Keep Nix store and volatile logs bounded inside Podroid virtual disks
+  nix.gc = {
+    automatic = lib.mkForce true;
+    dates = "weekly";
+    options = "--delete-older-than 14d";
+  };
+  services.journald.extraConfig = lib.mkDefault ''
+    Storage=volatile
+    RuntimeMaxUse=32M
+  '';
+
   systemd.tmpfiles.rules = [
     "L+ /run/docker.sock - - - - /mnt/docker.sock"
   ];
+
+  # Prevent privileged container from applying bare-metal sysctls & order host-Docker units after /run/docker.sock symlink
+  systemd.services = {
+    systemd-sysctl.enable = lib.mkForce false;
+  } // lib.listToAttrs (map (name:
+    lib.nameValuePair "docker-${name}" {
+      after = [ "systemd-tmpfiles-setup.service" ];
+      wants = [ "systemd-tmpfiles-setup.service" ];
+    }
+  ) (builtins.attrNames config.virtualisation.oci-containers.containers));
 
   environment.systemPackages = with pkgs; [
     docker-client

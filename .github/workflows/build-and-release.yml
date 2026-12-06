@@ -19,17 +19,25 @@ on:
 
 jobs:
   build:
-    name: Build SD Card Image
+    name: Build SD Image (${{ matrix.target }})
     runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - kir-pi-primary
+          - kir-pi-secondary
+          - ott-pi-primary
+    if: github.event.inputs.target == 'all' || github.event.inputs.target == matrix.target || github.event_name == 'push'
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Install Nix
-        uses: cachix/install-nix-action@v27
+        uses: cachix/install-nix-action@v31
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
@@ -37,28 +45,33 @@ jobs:
             trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=
 
       - name: Setup Magic Nix Cache
-        uses: DeterminateSystems/magic-nix-cache-action@v2
+        uses: DeterminateSystems/magic-nix-cache-action@v12
 
-      - name: Build kir-pi-primary Image
-        if: github.event.inputs.target == 'all' || github.event.inputs.target == 'kir-pi-primary' || github.event_name == 'push'
+      - name: Build ${{ matrix.target }} Image
         run: |
-          echo "==> Building SD card image for kir-pi-primary..."
-          nix build .#nixosConfigurations.kir-pi-primary.config.system.build.sdImage -o result-primary
-          cp result-primary/sd-image/*.img.zst ./kir-pi-primary-nixos.img.zst
+          echo "==> Building SD card image for ${{ matrix.target }}..."
+          nix build ".#nixosConfigurations.${{ matrix.target }}.config.system.build.sdImage" -o result-image
+          cp result-image/sd-image/*.img.zst "./${{ matrix.target }}-nixos.img.zst"
 
-      - name: Build kir-pi-secondary Image
-        if: github.event.inputs.target == 'all' || github.event.inputs.target == 'kir-pi-secondary' || github.event_name == 'push'
-        run: |
-          echo "==> Building SD card image for kir-pi-secondary..."
-          nix build .#nixosConfigurations.kir-pi-secondary.config.system.build.sdImage -o result-secondary
-          cp result-secondary/sd-image/*.img.zst ./kir-pi-secondary-nixos.img.zst
+      - name: Upload Image Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sd-image-${{ matrix.target }}
+          path: "${{ matrix.target }}-nixos.img.zst"
+          retention-days: 7
 
-      - name: Build ott-pi-primary Image
-        if: github.event.inputs.target == 'all' || github.event.inputs.target == 'ott-pi-primary' || github.event_name == 'push'
-        run: |
-          echo "==> Building SD card image for ott-pi-primary..."
-          nix build .#nixosConfigurations.ott-pi-primary.config.system.build.sdImage -o result-ott
-          cp result-ott/sd-image/*.img.zst ./ott-pi-primary-nixos.img.zst
+  release:
+    name: Package & Publish Images
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Built Images
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sd-image-*
+          merge-multiple: true
 
       - name: Generate Checksums
         run: |
@@ -74,7 +87,7 @@ jobs:
             sha256sums.txt
           generate_release_notes: true
 
-      - name: Upload Artifacts (Workflow Dispatch)
+      - name: Upload Combined Artifacts (Workflow Dispatch)
         uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with:

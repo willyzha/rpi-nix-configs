@@ -161,6 +161,22 @@ if [ -n "$RAW_ARG1" ]; then
   fi
 fi
 
+# Ensure flake config target names are normalized from legacy aliases
+normalize_host_alias() {
+  case "$1" in
+    pi-primary) echo "kir-pi-primary" ;;
+    pi-secondary) echo "kir-pi-secondary" ;;
+    ott-pi|pi-remote) echo "ott-pi-primary" ;;
+    s26-ultra|podroid) echo "kir-s26-ultra" ;;
+    pixel9-pro) echo "kir-pixel9-pro" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+if [ -n "$TARGET_HOST" ]; then
+  TARGET_HOST=$(normalize_host_alias "$TARGET_HOST")
+fi
+
 # Ensure git repository is trusted by root inside container
 git config --global --add safe.directory /workspace 2>/dev/null || true
 git config --global --add safe.directory '*' 2>/dev/null || true
@@ -186,33 +202,35 @@ if [ -S "/ssh-agent" ]; then
 fi
 
 if [ -z "$TARGET_PORT" ]; then
-  if [[ "$TARGET_IP" == "192.168.1.14" || "$TARGET_IP" == "192.168.1.15" || "$TARGET_HOST" =~ ^(kir-s26-ultra|s26-ultra|podroid|kir-pixel9-pro|pixel9-pro)$ ]]; then
+  if [[ "$TARGET_IP" == "192.168.1.14" || "$TARGET_IP" == "192.168.1.15" || "$TARGET_HOST" =~ ^(kir-s26-ultra|kir-pixel9-pro)$ ]]; then
     TARGET_PORT="2222"
   else
     TARGET_PORT="22"
   fi
 fi
 
-SSH_OPTS="-p ${TARGET_PORT} -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/tmp/known_hosts -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=10 -o TCPKeepAlive=yes"
+SSH_CTL_PATH="/tmp/ssh-%r@%h:%p"
+SSH_OPTS="-p ${TARGET_PORT} -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/tmp/known_hosts -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=10 -o TCPKeepAlive=yes -o ControlMaster=auto -o ControlPath=${SSH_CTL_PATH} -o ControlPersist=60"
 
 KEY_OPTS=""
 FOUND_KEYS=()
+AGENT_HAS_KEYS=false
+if [ -n "${SSH_AUTH_SOCK:-}" ] && ssh-add -l >/dev/null 2>&1; then
+  AGENT_HAS_KEYS=true
+fi
 
 if [ -n "${SSH_KEY:-}" ] && [ -f "$SSH_KEY" ]; then
   # User explicitly specified a key
-  KEY_OPTS="-i $SSH_KEY"
+  KEY_OPTS="-i $SSH_KEY -o IdentitiesOnly=yes"
   FOUND_KEYS+=("$SSH_KEY")
-elif [ -d "/root/.ssh" ]; then
-  # Auto-discover all private keys in /root/.ssh
-  # 1. Standard OpenSSH identity keys first
-  for k in /root/.ssh/id_ed25519 /root/.ssh/id_rsa /root/.ssh/id_ecdsa /root/.ssh/id_ecdsa_sk /root/.ssh/id_ed25519_sk /root/.ssh/id_dsa; do
+elif [ "$AGENT_HAS_KEYS" = "false" ] && [ -d "/root/.ssh" ]; then
+  # Auto-discover standard private keys only when no agent keys are loaded (avoids MaxAuthTries exhaustion)
+  for k in /root/.ssh/id_ed25519 /root/.ssh/id_ecdsa /root/.ssh/id_rsa /root/.ssh/id_ecdsa_sk /root/.ssh/id_ed25519_sk /root/.ssh/id_dsa; do
     if [ -f "$k" ]; then
       KEY_OPTS="$KEY_OPTS -i $k"
       FOUND_KEYS+=("$k")
     fi
   done
-
-  # 2. Any additional private keys found in ~/.ssh (files containing 'PRIVATE KEY')
   for f in /root/.ssh/*; do
     if [ -f "$f" ] && [[ ! "$f" =~ \.pub$ ]] && [[ ! " ${FOUND_KEYS[*]:-} " =~ " ${f} " ]]; then
       if grep -q "PRIVATE KEY" "$f" 2>/dev/null; then
@@ -262,8 +280,10 @@ if [[ "$ACTION" != "build-only" && "$ACTION" != "build" && "$ACTION" != "image" 
   echo -e "${BLUE}----------------------------------------------------------------${NC}"
 
   echo -e "\n${GREEN}==> Step 1/5: Connecting to ${TARGET_USER}@${TARGET_IP} & detecting node identity...${NC}"
-  if ! ssh $SSH_OPTS -o BatchMode=yes "${TARGET_USER}@${TARGET_IP}" "true" 2>/dev/null; then
+  SSH_ERR=""
+  if ! SSH_ERR=$(ssh $SSH_OPTS -o BatchMode=yes "${TARGET_USER}@${TARGET_IP}" "true" 2>&1); then
     echo -e "${RED}Error: Cannot connect to ${TARGET_USER}@${TARGET_IP} via SSH!${NC}" >&2
+    [ -n "$SSH_ERR" ] && echo -e "  SSH Error: $SSH_ERR" >&2
     echo -e "  Diagnostics:" >&2
     echo -e "  - Is the Raspberry Pi powered on and connected to the network?" >&2
     echo -e "  - Is the IP address correct? (Try: ./docker-rebuild.sh <ACTUAL_IP>)" >&2
@@ -333,7 +353,9 @@ if [[ "$ACTION" != "build-only" && "$ACTION" != "build" && "$ACTION" != "image" 
       echo -e "  CAUTION: You are requesting to deploy '${TARGET_HOST}' onto '${DETECTED_CONFIG}'!" >&2
       echo -e "  The primary node runs vital cluster infrastructure:" >&2
       echo -e "    - Keepalived VRRP Master (VIP 192.168.1.9)" >&2
-      echo -e "    - Matter Hub (Home Assistant integration)" >&2
+      echo -e "    - Primary Mosquitto MQTT Broker & Dozzle Hub" >&2
+      echo -e "    - Unraid WoL Proxy & Nightly Wake Timer" >&2
+      echo -e "    - HomeKit mDNS Relay & dLight Relay" >&2
       echo -e "    - Network UPS Tools (NUT server for CyberPower UPS)" >&2
       echo -e "    - SWAG reverse proxy" >&2
       echo -e "" >&2
@@ -413,8 +435,14 @@ if [[ "$ACTION" != "build-only" && "$ACTION" != "build" && "$ACTION" != "image" 
 else
   # Action: test-container (In-container integration test)
   if [ "$ACTION" = "test-container" ]; then
-    if [ -n "$TARGET_HOST" ]; then
-      exec /workspace/tests/test-systemd-container.sh "$TARGET_HOST"
+    TEST_HOSTS=()
+    for arg in "${FILTERED_ARGS[@]}"; do
+      if [ "$arg" != "test-container" ]; then
+        TEST_HOSTS+=("$(normalize_host_alias "${arg%.local}")")
+      fi
+    done
+    if [ ${#TEST_HOSTS[@]} -gt 0 ]; then
+      exec /workspace/tests/test-systemd-container.sh "${TEST_HOSTS[@]}"
     else
       exec /workspace/tests/test-systemd-container.sh
     fi
@@ -448,6 +476,11 @@ fi
 # Action: image (Build bootable SD card image)
 # ------------------------------------------------------------------------------
 if [ "$ACTION" = "image" ]; then
+  if [[ "$TARGET_HOST" == "kir-s26-ultra" || "$TARGET_HOST" == "kir-pixel9-pro" ]]; then
+    echo -e "${RED}Error: '${TARGET_HOST}' is a Podroid container target, not a bare-metal SD image target.${NC}" >&2
+    echo -e "Use './docker/podroid-bootstrap.sh' for initial install or 'switch' for updates." >&2
+    exit 1
+  fi
   echo -e "\n${GREEN}==> Building bootable SD card image for ${TARGET_HOST}...${NC}"
   OUTPUT_DIR="/workspace/output"
   if [ ! -d "/workspace" ]; then
@@ -519,6 +552,7 @@ cleanup() {
     echo -e "\n${YELLOW}==> [Trap] Restoring ${TARGET_IP} partitions to Read-Only...${NC}"
     ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "sync; mount -o remount,ro /boot/firmware 2>/dev/null || true; mount -o remount,ro / 2>/dev/null || true" 2>/dev/null || true
   fi
+  ssh $SSH_OPTS -O exit "${TARGET_USER}@${TARGET_IP}" 2>/dev/null || true
   exit $EXIT_CODE
 }
 trap cleanup EXIT INT TERM
@@ -555,8 +589,10 @@ echo -e "  Transfer completed in ${BOLD}${COPY_DURATION}s${NC}."
 # ------------------------------------------------------------------------------
 echo -e "\n${GREEN}==> Step 5/5: Activating configuration (${ACTION}) on ${TARGET_IP}...${NC}"
 
-# Set the system profile generation
-ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "nix-env -p /nix/var/nix/profiles/system --set $TOPLEVEL"
+# Set the system profile generation only on mutating activation actions
+if [[ "$ACTION" == "switch" || "$ACTION" == "boot" ]]; then
+  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "nix-env -p /nix/var/nix/profiles/system --set $TOPLEVEL"
+fi
 
 # Run switch-to-configuration
 if [[ "$ACTION" != "dry-build" ]]; then

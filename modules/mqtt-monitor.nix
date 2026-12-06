@@ -19,6 +19,12 @@ let
     else if hostName == "kir-pixel9-pro" || hostName == "pixel9-pro"
     then "Google Pixel 9 Pro (Podroid AVF)"
     else "Raspberry Pi 3 Model B";
+  manufacturer =
+    if hostName == "kir-s26-ultra" || hostName == "s26-ultra" || hostName == "podroid"
+    then "Samsung"
+    else if hostName == "kir-pixel9-pro" || hostName == "pixel9-pro"
+    then "Google"
+    else "Raspberry Pi Foundation";
   stateTopic = "rpi/${hostName}/state";
   availTopic = "rpi/${hostName}/availability";
 
@@ -53,17 +59,15 @@ let
       fi
     fi
 
-    PUB="${pkgs.mosquitto}/bin/mosquitto_pub -h $MQTT_HOST -p $PORT ''${AUTH_ARGS[@]+''${AUTH_ARGS[@]}}"
+    PUB_CMD=(${pkgs.mosquitto}/bin/mosquitto_pub -h "$MQTT_HOST" -p "$PORT" ''${AUTH_ARGS[@]+"''${AUTH_ARGS[@]}"})
 
     # 1. Publish Home Assistant MQTT Discovery configuration (retained)
-    echo "==> Publishing Home Assistant MQTT Discovery configurations for ${displayName}..."
-
     publish_discovery() {
       local component="$1"
       local object_id="$2"
       local payload="$3"
       local topic="homeassistant/$component/${nodeId}/$object_id/config"
-      $PUB -r -t "$topic" -m "$payload"
+      "''${PUB_CMD[@]}" -r -t "$topic" -m "$payload"
     }
 
     DEVICE_JSON=$(cat <<'EOF'
@@ -71,8 +75,8 @@ let
   "identifiers": ["rpi_${hostName}"],
   "name": "${displayName}",
   "model": "${hardwareModel}",
-  "manufacturer": "Raspberry Pi Foundation",
-  "sw_version": "NixOS 24.05"
+  "manufacturer": "${manufacturer}",
+  "sw_version": "NixOS ${config.system.nixos.release}"
 }
 EOF
 )
@@ -93,20 +97,20 @@ EOF
         local objects=("cpu_usage" "memory_usage" "memory_used" "cpu_temperature" "last_boot" "vrrp_status" "services_health" "last_backup" "update_available" "update")
         for comp in "''${components[@]}"; do
           for obj in "''${objects[@]}"; do
-            $PUB -r -t "homeassistant/$comp/$legacy_node/$obj/config" -n 2>/dev/null || true
+            "''${PUB_CMD[@]}" -r -t "homeassistant/$comp/$legacy_node/$obj/config" -n 2>/dev/null || true
           done
         done
-        $PUB -r -t "rpi/$legacy_host/availability" -n 2>/dev/null || true
-        $PUB -r -t "rpi/$legacy_host/state" -n 2>/dev/null || true
+        "''${PUB_CMD[@]}" -r -t "rpi/$legacy_host/availability" -n 2>/dev/null || true
+        "''${PUB_CMD[@]}" -r -t "rpi/$legacy_host/state" -n 2>/dev/null || true
       fi
 
       ${lib.optionalString (!hasKeepalived) ''
       # Purge VRRP sensor if Keepalived is not enabled on this host
-      $PUB -r -t "homeassistant/sensor/${nodeId}/vrrp_status/config" -n 2>/dev/null || true
+      "''${PUB_CMD[@]}" -r -t "homeassistant/sensor/${nodeId}/vrrp_status/config" -n 2>/dev/null || true
       ''}
       if [ ! -f /sys/class/thermal/thermal_zone0/temp ]; then
         # Purge CPU temperature sensor on hosts without a thermal sysfs interface (e.g. Podroid VM)
-        $PUB -r -t "homeassistant/sensor/${nodeId}/cpu_temperature/config" -n 2>/dev/null || true
+        "''${PUB_CMD[@]}" -r -t "homeassistant/sensor/${nodeId}/cpu_temperature/config" -n 2>/dev/null || true
       fi
     }
 
@@ -292,7 +296,7 @@ EOF
 )"
 
       # Set availability to online
-      $PUB -r -t "${availTopic}" -m "online" 2>/dev/null || true
+      "''${PUB_CMD[@]}" -r -t "${availTopic}" -m "online" 2>/dev/null || true
     }
 
     # Initial publication
@@ -321,7 +325,7 @@ EOF
     cleanup() {
       kill -TERM "$SUB_PID" 2>/dev/null || true
       pkill -P "$SUB_PID" 2>/dev/null || true
-      $PUB -r -t "${availTopic}" -m "offline" 2>/dev/null || true
+      "''${PUB_CMD[@]}" -r -t "${availTopic}" -m "offline" 2>/dev/null || true
       rm -f "$HA_TRIGGER"
     }
     trap cleanup EXIT INT TERM
@@ -449,10 +453,10 @@ EOF
                   if command -v rpi-persist-save >/dev/null 2>&1; then
                     rpi-persist-save var/cache/restic >/dev/null 2>&1 || true
                   fi
+                  FETCHED_BACKUP=1
                 fi
               fi
             fi
-            FETCHED_BACKUP=1
           fi
         else
           FETCHED_BACKUP=1
@@ -577,14 +581,14 @@ EOF
       )
 
       # Publish telemetry state (retained)
-      if $PUB -r -t "${stateTopic}" -m "$PAYLOAD"; then
+      if "''${PUB_CMD[@]}" -r -t "${stateTopic}" -m "$PAYLOAD"; then
         if [ "$BROKER_FAILED" -eq 1 ]; then
           echo "==> MQTT broker reconnected. Re-publishing discovery configurations..."
           publish_all_discovery
           BROKER_FAILED=0
         fi
         # Keep availability online
-        $PUB -r -t "${availTopic}" -m "online" 2>/dev/null || true
+        "''${PUB_CMD[@]}" -r -t "${availTopic}" -m "online" 2>/dev/null || true
       else
         echo "Warning: Failed to publish MQTT telemetry (broker unreachable)" >&2
         BROKER_FAILED=1

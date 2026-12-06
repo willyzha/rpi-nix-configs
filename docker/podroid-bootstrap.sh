@@ -11,7 +11,20 @@ set -euo pipefail
 TARGET_IP="${1:-192.168.1.14}"
 PODROID_PORT="${PODROID_PORT:-9922}"
 NIXOS_PORT="${NIXOS_PORT:-2222}"
-TARGET_HOST="${TARGET_HOST:-kir-s26-ultra}"
+if [ -n "${2:-}" ]; then
+  TARGET_HOST="$2"
+elif [ -z "${TARGET_HOST:-}" ]; then
+  case "$TARGET_IP" in
+    192.168.1.14) TARGET_HOST="kir-s26-ultra" ;;
+    192.168.1.15) TARGET_HOST="kir-pixel9-pro" ;;
+    *)
+      echo "Error: Unknown Podroid IP '${TARGET_IP}'. Pass TARGET_HOST as 2nd arg or env var." >&2
+      exit 1
+      ;;
+  esac
+fi
+
+echo "==> Bootstrap Target: ${TARGET_HOST} @ ${TARGET_IP} (Podroid :${PODROID_PORT}, NixOS :${NIXOS_PORT})"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -26,7 +39,15 @@ else
   exit 1
 fi
 
-SSH_OPTS="-p ${PODROID_PORT} -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -o ServerAliveInterval=30"
+COMPOSE_RUN_FLAGS=(--rm -T --entrypoint bash)
+if [ -f /proc/sys/fs/binfmt_misc/qemu-aarch64 ]; then
+  COMPOSE_RUN_FLAGS+=(--no-deps)
+fi
+
+SSH_OPTS="-p ${PODROID_PORT} -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/tmp/podroid_known_hosts -o ConnectTimeout=15 -o ServerAliveInterval=30"
+if [ -n "${SSH_KEY:-}" ] && [ -f "$SSH_KEY" ]; then
+  SSH_OPTS="$SSH_OPTS -i $SSH_KEY -o IdentitiesOnly=yes"
+fi
 
 podroid_ssh() {
   if [ -n "${PODROID_SSH_PASS:-}" ]; then
@@ -48,7 +69,7 @@ if ! podroid_ssh "true"; then
 fi
 
 echo "==> [2/6] Building NixOS system closure for '${TARGET_HOST}' in Docker..."
-BUILD_INFO=$($COMPOSE_CMD run --rm -T --entrypoint bash rebuild -c "
+BUILD_INFO=$($COMPOSE_CMD run "${COMPOSE_RUN_FLAGS[@]}" rebuild -c "
   set -euo pipefail
   TOPLEVEL=\$(nix build --extra-experimental-features 'nix-command flakes' --option extra-platforms 'aarch64-linux armv7l-linux' --no-link --print-out-paths '/workspace#nixosConfigurations.${TARGET_HOST}.config.system.build.toplevel')
   NIX_PKG=\$(nix eval --extra-experimental-features 'nix-command flakes' --raw '/workspace#nixosConfigurations.${TARGET_HOST}.config.nix.package.outPath')
@@ -94,12 +115,12 @@ podroid_ssh "
 "
 
 echo "==> [4/6] Streaming Nix closure and registration DB to /mnt/persist/nix (this may take a minute)..."
-$COMPOSE_CMD run --rm -T --entrypoint bash rebuild -c "
+$COMPOSE_CMD run "${COMPOSE_RUN_FLAGS[@]}" rebuild -c "
   set -euo pipefail
   nix-store -qR '$TOPLEVEL' | while IFS= read -r p; do printf '%s\n' \"\${p#/nix/store/}\"; done | tar -cf - -C /nix/store -T - | gzip -1
 " | podroid_ssh "gzip -dc | tar -xf - -C /mnt/persist/nix/store"
 
-$COMPOSE_CMD run --rm -T --entrypoint bash rebuild -c "
+$COMPOSE_CMD run "${COMPOSE_RUN_FLAGS[@]}" rebuild -c "
   set -euo pipefail
   nix-store --dump-db \$(nix-store -qR '$TOPLEVEL')
 " | podroid_ssh "cat > /mnt/persist/nix/initial-registration"

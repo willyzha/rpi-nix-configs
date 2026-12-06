@@ -29,6 +29,9 @@ let
       kir-pixel9-pro (192.168.1.15):
         style: row
         columns: 4
+      Network & Unraid (Wake-on-Demand):
+        style: row
+        columns: 4
   '';
 
   servicesYaml = ''
@@ -45,7 +48,7 @@ let
             widget:
               type: customapi
               url: http://192.168.1.9:9199/vip
-              refreshInterval: 10000
+              refreshInterval: 30000
               mappings:
                 - field: host
                   label: Active Node
@@ -60,7 +63,7 @@ let
             widget:
               type: customapi
               url: http://192.168.1.9:9199/vip
-              refreshInterval: 10000
+              refreshInterval: 30000
               mappings:
                 - field: host
                   label: Active Node
@@ -238,10 +241,46 @@ let
             icon: mdi-backup-restore
             siteMonitor: http://192.168.1.15:9199/unit/restic-backups-persist.timer
             description: Daily Dropbox backup timer
+
+    - Network & Unraid (Wake-on-Demand):
+        - kir-router (OpenWrt):
+            icon: openwrt.png
+            href: http://192.168.1.1
+            siteMonitor: http://192.168.1.1
+            description: Netgear WAX202 OpenWrt router
+        - Unraid Server (Ditto):
+            icon: unraid.png
+            href: "https://unraid.{{HOMEPAGE_VAR_DOMAIN}}"
+            description: Sleeping NAS (wakes via SWAG WoL; status is passive)
+            widget:
+              type: customapi
+              url: http://192.168.1.9:9198/status?port=80
+              refreshInterval: 30000
+              mappings:
+                - field: online
+                  label: Online
+                  format: text
+        - Jellyfin:
+            icon: jellyfin.png
+            href: "https://jellyfin.{{HOMEPAGE_VAR_DOMAIN}}"
+            description: Media server (auto-wakes Unraid)
+        - Immich:
+            icon: immich.png
+            href: "https://immich.{{HOMEPAGE_VAR_DOMAIN}}"
+            description: Photo backup & library (auto-wakes Unraid)
+        - Jellyseerr:
+            icon: overseerr.png
+            href: "https://jellyseerr.{{HOMEPAGE_VAR_DOMAIN}}"
+            description: Media requests (auto-wakes Unraid)
+        - Frigate:
+            icon: frigate.png
+            href: "https://frigate.{{HOMEPAGE_VAR_DOMAIN}}"
+            description: Camera NVR (auto-wakes Unraid)
   '';
 
   widgetsYaml = ''
     - resources:
+        label: S26 Ultra
         cpu: true
         memory: true
     - datetime:

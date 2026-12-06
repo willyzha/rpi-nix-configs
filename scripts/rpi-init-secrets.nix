@@ -127,6 +127,19 @@ EOF
     fi
   fi
 
+  if [[ "$CURRENT_HOST" =~ ^(kir-pi-primary|pi-primary|kir-pi-secondary|pi-secondary) ]]; then
+    if [ ! -f /persist/secrets/unraid-wol.env ]; then
+      cat <<'EOF' > /persist/secrets/unraid-wol.env
+UNRAID_IP=192.168.1.10
+UNRAID_MAC=
+EOF
+      chmod 600 /persist/secrets/unraid-wol.env
+      echo "  [CREATED] /persist/secrets/unraid-wol.env (default stub)"
+    else
+      echo "  [OK]      /persist/secrets/unraid-wol.env"
+    fi
+  fi
+
   if [[ "$CURRENT_HOST" =~ ^(ott-pi-primary|ott-pi|pi-remote|kir-pi-primary|pi-primary|kir-pi-secondary|pi-secondary) ]]; then
     if [ ! -f /persist/secrets/matter-hub.env ]; then
       cat <<'EOF' > /persist/secrets/matter-hub.env
@@ -176,6 +189,7 @@ EOF
     if [ ! -f /persist/secrets/homepage.env ]; then
       cat <<'EOF' > /persist/secrets/homepage.env
 HOMEPAGE_VAR_XUI_URL=http://192.168.1.14:25482/
+HOMEPAGE_VAR_DOMAIN=example.com
 EOF
       chmod 600 /persist/secrets/homepage.env
       echo "  [CREATED] /persist/secrets/homepage.env (default stub)"

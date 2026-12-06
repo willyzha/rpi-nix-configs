@@ -10,6 +10,12 @@ pkgs.writeShellScriptBin "rpi-rebuild" ''
     exit 1
   fi
 
+  if [ -f /.dockerenv ]; then
+    echo "Error: rpi-rebuild is for bare-metal Raspberry Pi nodes only." >&2
+    echo "Deploy Podroid system containers from the build host with: ./docker-rebuild.sh $(hostname) switch" >&2
+    exit 1
+  fi
+
   # Automatically detect which Pi node we are running on (pi-primary or pi-secondary)
   CURRENT_HOST="$(cat /proc/sys/kernel/hostname 2>/dev/null || hostname)"
   DEFAULT_FLAKE="github:willyzha/rpi-nix-configs#$CURRENT_HOST"

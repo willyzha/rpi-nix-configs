@@ -37,8 +37,9 @@
       extraOptions = [
         "--network=host"
         "--read-only"
-        "--tmpfs=/tmp:exec"
-        "--tmpfs=/run:exec"
+        "--memory=192m"
+        "--tmpfs=/tmp:exec,size=16m"
+        "--tmpfs=/run:exec,size=16m"
         "--tmpfs=/config/log:size=16M"
       ];
     };

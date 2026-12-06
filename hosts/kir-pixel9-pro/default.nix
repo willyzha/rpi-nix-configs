@@ -4,8 +4,6 @@
   imports = [
     ../../modules/common.nix
     ../../modules/podroid-container.nix
-    ../../modules/mqtt-monitor.nix
-    ../../modules/restic.nix
     ../../modules/dozzle.nix
     ../../modules/health-endpoint.nix
     ../../modules/mdns-relay.nix
@@ -26,19 +24,23 @@
   # Ensure Kirkland LAN (192.168.1.0/24) always prefers main routing table over Tailscale routes
   systemd.services.tailscale-lan-route-fix = {
     description = "Keep 192.168.1.0/24 in main routing table alongside Tailscale accept-routes";
-    after = [ "tailscaled.service" ];
-    wants = [ "tailscaled.service" ];
+    after = [ "network-online.target" "tailscaled.service" ];
+    wants = [ "network-online.target" "tailscaled.service" ];
     wantedBy = [ "multi-user.target" ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
+      Restart = "on-failure";
+      RestartSec = "5s";
       ExecStart = "${pkgs.writeShellScript "tailscale-lan-route-fix" ''
         GW=$(${pkgs.iproute2}/bin/ip route show default | ${pkgs.gawk}/bin/awk '/default/ {print $3; exit}')
         DEV=$(${pkgs.iproute2}/bin/ip route show default | ${pkgs.gawk}/bin/awk '/default/ {print $5; exit}')
-        if [ -n "$GW" ] && [ -n "$DEV" ]; then
-          ${pkgs.iproute2}/bin/ip route replace 192.168.1.0/25 via "$GW" dev "$DEV" 2>/dev/null || true
-          ${pkgs.iproute2}/bin/ip route replace 192.168.1.128/25 via "$GW" dev "$DEV" 2>/dev/null || true
+        if [ -z "$GW" ] || [ -z "$DEV" ]; then
+          echo "Default route not ready yet; retrying..." >&2
+          exit 1
         fi
+        ${pkgs.iproute2}/bin/ip route replace 192.168.1.0/25 via "$GW" dev "$DEV"
+        ${pkgs.iproute2}/bin/ip route replace 192.168.1.128/25 via "$GW" dev "$DEV"
       ''}";
     };
   };
@@ -59,27 +61,40 @@
     relayPort = 5354;
   };
 
-  # 4. Restic daily backup of persistent NixOS state, Tailscale state, and HA/3x-ui appdata
+  # 4. Restic daily backup of persistent NixOS state, Tailscale state, and HA appdata
+  services.restic-backup-cluster.sqliteDatabases = [
+    "/persist/docker/homeassistant/home-assistant_v2.db"
+    "/persist/docker/homeassistant-ottawa/home-assistant_v2.db"
+  ];
+
   services.restic.backups.persist = {
     paths = [
       "/persist"
       "/var/lib/tailscale"
     ];
+    extraBackupArgs = [ ];
     exclude = [
       "/persist/var/cache"
       "/persist/docker/homeassistant/backups"
       "/persist/docker/homeassistant/.cache"
       "/persist/docker/homeassistant/tts"
       "/persist/docker/homeassistant/home-assistant.log*"
+      "/persist/docker/homeassistant/home-assistant_v2.db"
       "/persist/docker/homeassistant/home-assistant_v2.db-wal"
       "/persist/docker/homeassistant/home-assistant_v2.db-shm"
       "/persist/docker/homeassistant-ottawa/backups"
       "/persist/docker/homeassistant-ottawa/.cache"
       "/persist/docker/homeassistant-ottawa/tts"
       "/persist/docker/homeassistant-ottawa/home-assistant.log*"
+      "/persist/docker/homeassistant-ottawa/home-assistant_v2.db"
       "/persist/docker/homeassistant-ottawa/home-assistant_v2.db-wal"
       "/persist/docker/homeassistant-ottawa/home-assistant_v2.db-shm"
     ];
+  };
+
+  systemd.services."restic-backups-persist".serviceConfig = {
+    MemoryMax = "512M";
+    MemoryHigh = "400M";
   };
 
   # ---------------------------------------------------------------------------
@@ -111,7 +126,7 @@
       log-driver = "json-file";
       ports = [ "8124:8123" ];
       environment = {
-        TZ = "America/Los_Angeles";
+        TZ = "America/Toronto";
       };
       volumes = [
         "/mnt/persist/nixos/persist/docker/homeassistant-ottawa:/config"

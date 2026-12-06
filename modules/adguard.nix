@@ -32,8 +32,9 @@
 
         # Performance: DNS Caching optimization
         cache_size = 4194304; # 4MB cache
-        cache_ttl_min = 3600; # 1 hour minimum TTL
+        cache_ttl_min = 60; # 1 minute minimum TTL (avoids breaking short-TTL cloud/VPN IPs)
         cache_ttl_max = 86400; # 1 day maximum TTL
+        cache_optimistic = true;
 
         # Disable rate limiting for local network devices
         ratelimit = 0;
@@ -66,5 +67,11 @@
         }
       ];
     };
+  };
+
+  # Run AdGuard Home cleanly over RAM tmpfs on read-only root
+  systemd.services.adguardhome.serviceConfig = {
+    DynamicUser = lib.mkForce false;
+    User = "root";
   };
 }

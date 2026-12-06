@@ -24,9 +24,9 @@ let
 
 
     def load_config() -> tuple[str, str]:
-        ip = "192.168.1.10"
-        mac = ""
-        if not os.path.exists(ENV_FILE):
+        ip = os.environ.get("UNRAID_IP", "").strip().strip('"').strip("'") or "192.168.1.10"
+        mac = os.environ.get("UNRAID_MAC", "").strip().strip('"').strip("'")
+        if mac or not os.path.exists(ENV_FILE):
             return ip, mac
         try:
             with open(ENV_FILE, "r", encoding="utf-8") as fh:
@@ -92,7 +92,7 @@ let
 
     def safe_redirect_uri(raw: str) -> str:
         cleaned = (raw or "/").replace("\r", "").replace("\n", "")
-        if not cleaned.startswith("/"):
+        if not cleaned.startswith("/") or cleaned.startswith("//") or cleaned.startswith("/\\"):
             return "/"
         return cleaned
 
@@ -282,10 +282,12 @@ in
     {
       systemd.services.unraid-wol-proxy = {
         description = "Unraid Wake-on-LAN proxy helper";
-        after = [ "network.target" ];
+        after = [ "network.target" "persist.mount" ];
+        wants = [ "persist.mount" ];
         wantedBy = [ "multi-user.target" ];
         serviceConfig = {
           ExecStart = "${wolProxy}";
+          EnvironmentFile = [ "-${cfg.envFile}" ];
           User = "nobody";
           Restart = "always";
           RestartSec = "3s";

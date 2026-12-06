@@ -25,7 +25,9 @@ pkgs.writeShellScriptBin "rpi-persist-save" ''
     "secrets"
     "docker/swag/config/etc/letsencrypt"
     "docker/swag/config/nginx/proxy-confs"
+    "docker/swag/config/nginx/site-confs"
     "docker/swag/config/dns-conf"
+    "docker/swag/logrotate"
     "var/lib/tailscale"
     "var/cache/restic"
     "docker/ha-matter-hub"
@@ -44,7 +46,9 @@ pkgs.writeShellScriptBin "rpi-persist-save" ''
         ;;
       swag|swag-config)
         echo "docker/swag/config/nginx/proxy-confs"
+        echo "docker/swag/config/nginx/site-confs"
         echo "docker/swag/config/dns-conf"
+        echo "docker/swag/logrotate"
         echo "secrets/swag.env"
         echo "secrets/cloudflare.env"
         echo "secrets/cloudflare-api-token"
@@ -67,7 +71,7 @@ pkgs.writeShellScriptBin "rpi-persist-save" ''
         ;;
       adguard|adguard-config)
         echo "Error: AdGuard Home is declaratively managed by NixOS (mutableSettings = false)." >&2
-        echo "Web UI changes cannot be saved to the SD card. Update hosts/kir-pi-*.nix and deploy instead." >&2
+        echo "Web UI changes cannot be saved to the SD card. Update hosts/kir-pi-*/default.nix and deploy instead." >&2
         return 0
         ;;
       ssh|ssh-keys|keys)
@@ -153,7 +157,10 @@ pkgs.writeShellScriptBin "rpi-persist-save" ''
       mkdir -p "$DEST"
       # Run rsync with itemize-changes (-i) to detect actual differences
       local CHANGES
-      CHANGES=$(${pkgs.rsync}/bin/rsync -a -i --delete --no-specials --no-devices "$SRC/" "$DEST/" 2>&1 || true)
+      if ! CHANGES=$(${pkgs.rsync}/bin/rsync -a -i --delete --no-specials --no-devices "$SRC/" "$DEST/"); then
+        echo "  [ERROR]      Failed to sync /persist/$TARGET -> /persist-raw/$TARGET" >&2
+        return 1
+      fi
       if [ -n "$CHANGES" ]; then
         echo "  [SAVED DIR]  /persist/$TARGET -> /persist-raw/$TARGET"
         COPIED_ANY=true
@@ -163,7 +170,10 @@ pkgs.writeShellScriptBin "rpi-persist-save" ''
     else
       mkdir -p "$(dirname "$DEST")"
       local CHANGES
-      CHANGES=$(${pkgs.rsync}/bin/rsync -a -i --no-specials --no-devices "$SRC" "$DEST" 2>&1 || true)
+      if ! CHANGES=$(${pkgs.rsync}/bin/rsync -a -i --no-specials --no-devices "$SRC" "$DEST"); then
+        echo "  [ERROR]      Failed to sync /persist/$TARGET -> /persist-raw/$TARGET" >&2
+        return 1
+      fi
       if [ -n "$CHANGES" ]; then
         echo "  [SAVED FILE] /persist/$TARGET -> /persist-raw/$TARGET"
         COPIED_ANY=true

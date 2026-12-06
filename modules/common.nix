@@ -31,7 +31,7 @@
     freeMemThreshold = 10; # kill when < 10% RAM
     freeSwapThreshold = 30; # kill when < 30% swap free (intervene before zram thrashing pegs CPU)
     extraArgs = [
-      "--avoid" "^(sshd|tailscaled)$" # Prioritize keeping remote access alive
+      "--avoid" "^(sshd|tailscaled|keepalived|AdGuardHome|mosquitto)$" # Protect remote access & core cluster daemons
       "--prefer" "^(restic|docker)$" # Aggressively kill backup/docker if OOM
     ];
   };
@@ -50,12 +50,6 @@
 
   # Disable host logrotate on read-only root (Docker/Swag containers handle their own RAM logs)
   services.logrotate.enable = lib.mkDefault false;
-
-  # Prevent dirty page write spikes on slow SD cards from starving I/O
-  boot.kernel.sysctl = {
-    "vm.dirty_background_bytes" = 16777216; # 16 MB: flush early in small increments
-    "vm.dirty_bytes" = 33554432;            # 32 MB: throttle writes before dirty buffer grows too large
-  };
 
   # Nix configuration
   nix = {
@@ -85,8 +79,16 @@
     nameservers = lib.mkDefault [ "1.1.1.1" "9.9.9.9" ];
   };
 
-  # Kernel sysctl tuning for Keepalived VMAC (Virtual MAC) and seamless failover
+  # Kernel sysctl tuning for SD I/O, zram, Keepalived VMAC, and panic recovery
   boot.kernel.sysctl = {
+    # Prevent dirty page write spikes on slow SD cards from starving I/O
+    "vm.dirty_background_bytes" = 16777216; # 16 MB: flush early in small increments
+    "vm.dirty_bytes" = 33554432;            # 32 MB: throttle writes before dirty buffer grows too large
+
+    # Zram paging tuning (single-page reads, prefer compressing cold anon pages before OOM)
+    "vm.page-cluster" = 0;
+    "vm.swappiness" = 100;
+
     # IP forwarding and routing marks for containers, WireGuard, and Tailscale
     "net.ipv4.ip_forward" = 1;
     "net.ipv6.conf.all.forwarding" = 1;

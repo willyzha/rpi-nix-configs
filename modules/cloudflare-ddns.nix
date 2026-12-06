@@ -52,12 +52,6 @@ in
       options = [ "nosuid" "nodev" "noatime" "mode=0700" "size=2M" ];
     };
 
-    # Ensure mount point directory exists on read-only root before mounting
-    system.activationScripts.ensureCloudflareDdnsMountPoint = lib.stringAfter [ ] ''
-      ${pkgs.util-linux}/bin/mount -o remount,rw / || true
-      mkdir -p /var/lib/cloudflare-dyndns
-    '';
-
     # Service overrides for zero-wear read-only root & graceful secret handling
     systemd.services.cloudflare-dyndns = {
       wants = [ "network-online.target" ];

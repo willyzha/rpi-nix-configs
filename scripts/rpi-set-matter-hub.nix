@@ -11,7 +11,7 @@ pkgs.writeShellScriptBin "rpi-set-matter-hub" ''
 
   ENV_FILE="/persist/secrets/matter-hub.env"
   DATA_DIR="/persist/docker/ha-matter-hub"
-  DEFAULT_URL="http://192.168.1.8:8123"
+  DEFAULT_URL="http://192.168.1.15:8123"
 
   mkdir -p /persist/secrets
   chmod 700 /persist/secrets
@@ -114,7 +114,7 @@ EOF
 
   # Detect node IP and hostname for user convenience
   NODE_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{print $7}' || hostname -I 2>/dev/null | awk '{print $1}' || echo "127.0.0.1")
-  NODE_HOST=$(cat /proc/sys/kernel/hostname 2>/dev/null || hostname 2>/dev/null || echo "kir-pi-primary")
+  NODE_HOST=$(cat /proc/sys/kernel/hostname 2>/dev/null || hostname 2>/dev/null || echo "kir-pi-secondary")
 
   echo ""
   echo "==> Matter Hub configuration successfully saved and persisted!"

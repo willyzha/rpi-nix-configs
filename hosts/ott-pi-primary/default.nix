@@ -28,7 +28,7 @@
   fileSystems."/var/lib/bluetooth" = {
     device = "tmpfs";
     fsType = "tmpfs";
-    options = [ "nosuid" "nodev" "noatime" "mode=0700" ];
+    options = [ "nosuid" "nodev" "noatime" "mode=0700" "size=8M" ];
   };
 
 
@@ -99,7 +99,10 @@
         volumes = [
           "/persist/docker/ha-matter-hub:/data"
         ];
-        extraOptions = [ "--network=host" ];
+        extraOptions = [
+          "--network=host"
+          "--memory=192m"
+        ];
       };
 
       # Wyze Bridge
@@ -124,12 +127,13 @@
           "/var/run/dbus:/var/run/dbus"
           "/persist/docker/roomassistant/config:/room-assistant/config"
         ];
-        extraOptions = [ 
+        extraOptions = [
           "--network=host"
+          "--memory=192m"
           "--cap-add=NET_ADMIN"
           "--cap-add=NET_RAW"
-          "--tmpfs=/tmp:exec"
-          "--tmpfs=/run:exec"
+          "--tmpfs=/tmp:exec,size=16m"
+          "--tmpfs=/run:exec,size=16m"
         ];
       };
 

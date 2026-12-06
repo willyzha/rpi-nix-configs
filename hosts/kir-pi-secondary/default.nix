@@ -77,17 +77,23 @@
     '';
     vrrpScripts.check_swag = {
       script = "${pkgs.writeShellScript "check-swag" ''
-        ${pkgs.iproute2}/bin/ss -tlpn | ${pkgs.gnugrep}/bin/grep -q :443
+        ${pkgs.iproute2}/bin/ss -Htl sport = :443 | ${pkgs.gnugrep}/bin/grep -q .
       ''}";
       interval = 2;
+      timeout = 2;
+      fall = 2;
+      rise = 2;
       weight = -20;
       user = "root";
     };
     vrrpScripts.check_mosquitto = {
       script = "${pkgs.writeShellScript "check-mosquitto" ''
-        ${pkgs.iproute2}/bin/ss -tlpn | ${pkgs.gnugrep}/bin/grep -q :1883
+        ${pkgs.iproute2}/bin/ss -Htl sport = :1883 | ${pkgs.gnugrep}/bin/grep -q .
       ''}";
       interval = 2;
+      timeout = 2;
+      fall = 2;
+      rise = 2;
       weight = -10;
       user = "root";
     };
@@ -109,6 +115,11 @@
         vmac_xmit_base
       '';
     };
+  };
+
+  systemd.services.keepalived = {
+    after = [ "persist.mount" ];
+    wants = [ "persist.mount" ];
   };
 
   # 2. Cloudflare Dynamic DNS Updater (Secondary Node - Redundant HA)
@@ -152,7 +163,10 @@
         volumes = [
           "/persist/docker/ha-matter-hub:/data"
         ];
-        extraOptions = [ "--network=host" ];
+        extraOptions = [
+          "--network=host"
+          "--memory=192m"
+        ];
       };
     };
   };
