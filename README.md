@@ -1,6 +1,6 @@
-# Raspberry Pi NixOS Configurations
+# Homelab Nix Configurations
 
-Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear SD card protection** using read-only system partitions, an OverlayFS RAM layer on `/persist`, and seamless atomic updates.
+Declarative NixOS and OpenWrt configurations across Raspberry Pi nodes (built with **zero-wear SD card protection** using read-only system partitions, an OverlayFS RAM layer on `/persist`, and atomic updates), Android Podroid NixOS system containers (`kir-s26-ultra`, `kir-pixel9-pro`), and a declarative UCI-managed OpenWrt router (`kir-router`).
 
 ---
 
@@ -13,13 +13,17 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
   - [**Keepalived**](https://www.keepalived.org/): VRRP non-preemptive sticky failover (`priority 105`, VMAC `vrrp.51`, VIP `192.168.1.9`) monitoring reverse proxy and MQTT broker health.
   - [**Eclipse Mosquitto**](https://mosquitto.org/): Native HA MQTT Broker in RAM `tmpfs` (Port `1883`, accessible via Keepalived VIP `192.168.1.9:1883`).
   - [**NUT Server**](https://networkupstools.org/): Network UPS Tools daemon for CyberPower PR1500LCDRT2U battery backup (Port `3493`).
+  - [**Unraid WoL Proxy**](modules/unraid-wol-proxy.nix): Wake-on-LAN HTTP proxy (Port `9198`) invoked by SWAG `@wake_unraid` plus `02:00` daily `unraid-nightly-wake.timer` for Unraid overnight maintenance.
+  - [**dLight Relay**](modules/dlight-relay.nix): Lightweight TCP relay (`192.168.1.11` -> Bedroom dLight) for `kir-pixel9-pro` Home Assistant across Podroid NAT.
+  - [**HomeKit mDNS Relay**](modules/mdns-relay.nix): Multicast UDP relay hub (Port `5354`) bridging HomeKit `_hap._tcp` advertisements between Kirkland LAN and `kir-pixel9-pro`.
+  - [**Health Endpoint**](modules/health-endpoint.nix): Node & systemd unit HTTP health API (Port `9199`).
   - [**MQTT Telemetry Monitor**](docs/monitoring.md): Lightweight native Home Assistant telemetry reporter (`rpi-mqtt-monitor`) publishing CPU, memory, temperature, uptime, VRRP role, and service health.
   - [**Cloudflare Dynamic DNS**](https://github.com/skud/cloudflare-dyndns): Native DDNS client updating Cloudflare A records (`example.com`, `*.example.com`) to the Kirkland public WAN IP every 5 minutes with zero SD wear (ephemeral RAM cache).
   - [**Restic Backup**](https://restic.net/): Automated daily snapshot backup of `/persist` to Dropbox via Rclone backend (`03:00` daily timer).
 - **Docker Containers**:
   - [**SWAG**](https://github.com/linuxserver/docker-swag): Reverse proxy with automated SSL certificate generation (Port `443`).
   - [**UPSWake**](https://github.com/TheDarthMole/UPSWake): Wake-on-LAN service polling NUT server status.
-  - [**Dozzle**](https://dozzle.dev/): Central live container log viewer hub aggregating `kir-pi-primary`, `kir-pi-secondary`, and `kir-s26-ultra` (Port `8088`).
+  - [**Dozzle**](https://dozzle.dev/): Central live container log viewer hub aggregating `kir-pi-primary`, `kir-pi-secondary`, `kir-s26-ultra`, and `kir-pixel9-pro` (Port `8088`).
 
 ### `kir-pi-secondary` (`kir-pi-secondary.local` - Raspberry Pi 3 Model B)
 - **Native Services**:
@@ -28,12 +32,15 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
   - [**AdGuard Home**](https://github.com/AdguardTeam/AdGuardHome): Secondary DNS server and network-wide ad blocker (Port `53`, Web UI on port `3000`).
   - [**Keepalived**](https://www.keepalived.org/): VRRP non-preemptive sticky failover (`priority 100`, VMAC `vrrp.51`, VIP `192.168.1.9`) monitoring reverse proxy and MQTT broker health.
   - [**Eclipse Mosquitto**](https://mosquitto.org/): Native HA failover MQTT Broker in RAM `tmpfs` (Port `1883`, accessible via Keepalived VIP `192.168.1.9:1883`).
+  - [**Unraid WoL Proxy**](modules/unraid-wol-proxy.nix): High-availability standby Wake-on-LAN HTTP proxy (Port `9198`).
+  - [**Bluetooth Proxy (ESPHome)**](modules/btproxy.nix): Native BLE proxy over USB UB500 adapter exposing SwitchBot locks and Bluetooth sensors to Home Assistant (Port `6053`).
+  - [**Health Endpoint**](modules/health-endpoint.nix): Node & systemd unit HTTP health API (Port `9199`).
   - [**Cloudflare Dynamic DNS**](https://github.com/skud/cloudflare-dyndns): Redundant high-availability DDNS updater mirroring primary node with staggered check timers and zero SD wear.
   - [**MQTT Telemetry Monitor**](docs/monitoring.md): Lightweight native Home Assistant telemetry reporter (`rpi-mqtt-monitor`) publishing CPU, memory, temperature, uptime, VRRP role, and service health.
   - [**Restic Backup**](https://restic.net/): Automated daily snapshot backup of `/persist` to Dropbox via Rclone backend (`04:30` daily timer).
 - **Docker Containers**:
   - [**SWAG**](https://github.com/linuxserver/docker-swag): Failover reverse proxy (Port `443`).
-  - [**Home Assistant Matter Hub**](https://github.com/riddix/home-assistant-matter-hub): Matter bridge exposing Home Assistant entities to Apple Home/Google Home/Alexa (Web UI on port `8482`, Matter Commissioning on port `5540`, allocated to secondary node to balance memory load with primary NUT server).
+  - [**Home Assistant Matter Hub**](https://github.com/riddix/home-assistant-matter-hub): Matter bridge exposing Pixel Home Assistant (`192.168.1.15:8123`) entities to Apple Home/Google Home/Alexa (Web UI on port `8482`, Matter Commissioning on port `5540`, allocated to secondary node to balance memory load with primary NUT server).
   - [**Dozzle Agent**](https://dozzle.dev/): Lightweight log streaming agent connected by `kir-pi-primary` Dozzle Hub (Port `7007`).
 
 ### `ott-pi-primary` (Remote Node - Raspberry Pi 4 Model B)
@@ -63,6 +70,27 @@ Declarative NixOS configurations for Raspberry Pi nodes, built with **zero-wear 
   - [**Prowlarr**](https://prowlarr.com/): Indexer manager and tracker proxy syncing to Sonarr/Radarr (Port `9696`).
   - [**3x-ui**](https://github.com/MHSanaei/3x-ui): Xray VPN panel, subscription server, and proxy (Ports `16802`, `20443`, `25482`).
   - [**SmartThings MQTT Bridge**](https://github.com/willyzha/smartthings-mqtt-bridge): SmartThings API-to-MQTT bridge for Home Assistant (Port `8765`).
+
+### `kir-pixel9-pro` (Google Pixel 9 Pro - Podroid AVF/pKVM NixOS Container)
+- Runs as a persistent systemd-based NixOS system container (`boot.isContainer = true`) inside Podroid's AVF/pKVM Linux VM (`192.168.1.15`), with Nix store/state stored in `/mnt/persist/nix` and `/mnt/persist/nixos/`.
+- **Native Services**:
+  - [**Tailscale**](https://tailscale.com/): Mesh VPN client (`--accept-routes --accept-dns=false`) paired with `tailscale-lan-route-fix` so `192.168.1.0/24` stays on the local LAN table while reaching Ottawa `192.168.2.0/24`.
+  - [**OpenSSH**](https://www.openssh.com/): Dedicated key-only NixOS SSH daemon on port `2222` (Podroid Dropbear stays on port `9922` as a rescue shell).
+  - [**HomeKit mDNS Relay**](modules/mdns-relay.nix): Remote peer forwarding HomeKit mDNS traffic across Podroid NAT via `kir-pi-primary` (`192.168.1.11:5354`).
+  - [**Health Endpoint**](modules/health-endpoint.nix): Node & systemd unit HTTP health API (Port `9199`).
+  - [**MQTT Telemetry Monitor**](docs/monitoring.md): Native telemetry reporter (`rpi-mqtt-monitor`) publishing CPU, memory, uptime, backup status, and unit health to Kirkland Mosquitto VIP (`192.168.1.9:1883`).
+  - [**Restic Backup**](https://restic.net/): Automated daily snapshot backup of `/persist` (both Home Assistant appdata dirs, excluding logs/cache/tts/WAL files) and `/var/lib/tailscale` to Dropbox.
+- **Docker Containers** (via Podroid host Docker socket):
+  - [**Home Assistant (Kirkland)**](https://www.home-assistant.io/): Primary smart home hub (`--network=host`, Port `8123`), bridged to HomeKit/Alexa/Google via `kir-pi-primary` mDNS relay, `kir-pi-secondary` Matter Hub, and ESPHome Bluetooth Proxy.
+  - [**Home Assistant (Ottawa)**](https://www.home-assistant.io/): Secondary Home Assistant instance for the remote Ottawa site (`8124:8123`).
+  - [**Dozzle Agent**](https://dozzle.dev/): Lightweight log streaming agent connected to `kir-pi-primary` Dozzle Hub (Port `7007`).
+
+### `kir-router` (`192.168.1.1` - Netgear WAX202 / OpenWrt 24.10.5)
+- Managed declaratively via Nix UCI generation ([`openwrt/hosts/kir-router.nix`](openwrt/hosts/kir-router.nix), [`openwrt/lib/uci.nix`](openwrt/lib/uci.nix)) and [`./openwrt-deploy.sh`](openwrt-deploy.sh), without requiring a full NixOS system on the router.
+- **Configured Features & Packages**:
+  - **Dual-SSID & Isolated IoT VLAN**: Main trusted LAN (`192.168.1.0/24`) plus an isolated IoT bridge/interface (`br-iot`, `192.168.20.0/24`) with Wi-Fi client isolation, `iot -> lan` blocked (`REJECT`), DHCP (`67-68/udp`), AdGuard HA DNS pinhole (`53`) + transparent DNS hijack, and Mosquitto MQTT pinhole (`1883/tcp`).
+  - **Traffic Shaping & Offload**: Cake SQM (`sqm-scripts`, `luci-app-sqm`), `irqbalance`, WAN firewall port forwards, and static DHCP reservations.
+  - **Upgrades & Secrets**: `owut` + `luci-app-attendedsysupgrade`, with Wi-Fi PSKs injected from gitignored [`openwrt/secrets.env`](openwrt/secrets.env.example) at deploy time.
 
 ---
 
@@ -189,6 +217,35 @@ ssh -p 2222 root@192.168.1.14 "tailscale up --accept-dns=false"
 
 </details>
 
+<details>
+<summary><b>Bootstrap & Deploy to <code>kir-pixel9-pro</code> (Google Pixel 9 Pro / Podroid)</b></summary>
+
+```bash
+# 1. Initial one-time bootstrap over Podroid SSH (port 9922):
+TARGET_HOST=kir-pixel9-pro ./docker/podroid-bootstrap.sh 192.168.1.15
+
+# 2. Subsequent declarative NixOS updates (auto-uses SSH port 2222 and defaults to 'switch'):
+./docker-rebuild.sh kir-pixel9-pro
+
+# 3. Authenticate Tailscale inside NixOS (accepts Ottawa subnet routes):
+ssh -p 2222 root@192.168.1.15 "tailscale up --accept-routes --accept-dns=false"
+```
+
+</details>
+
+<details>
+<summary><b>Deploy to <code>kir-router</code> (OpenWrt Netgear WAX202)</b></summary>
+
+```bash
+# Preview semantic UCI diff against the live router:
+./openwrt-deploy.sh diff kir-router
+
+# Backup, install missing opkg packages, and apply with 90s auto-rollback guard:
+./openwrt-deploy.sh switch kir-router
+```
+
+</details>
+
 ### Method 2: Zero-Repo Deployment
 
 You do **not** need to clone this repository to deploy updates! By using `docker run` directly, the container automatically pulls the latest `main` branch configuration straight from GitHub. 
@@ -261,6 +318,23 @@ docker run --rm -it --net=host \
   -v ~/.ssh:/root/.ssh:ro \
   -v ${SSH_AUTH_SOCK:-/dev/null}:/ssh-agent:ro \
   ghcr.io/willyzha/rpi-nix-builder:latest kir-s26-ultra switch
+```
+
+</details>
+
+<details>
+<summary><b>Deploy to <code>kir-pixel9-pro</code></b></summary>
+
+```bash
+# 1. Use the static LAN IP (or mDNS hostname):
+TARGET_IP="192.168.1.15"
+
+# 2. Run the builder container (SSH port 2222 is auto-selected):
+docker run --rm -it --net=host \
+  -e TARGET_IP="$TARGET_IP" \
+  -v ~/.ssh:/root/.ssh:ro \
+  -v ${SSH_AUTH_SOCK:-/dev/null}:/ssh-agent:ro \
+  ghcr.io/willyzha/rpi-nix-builder:latest kir-pixel9-pro switch
 ```
 
 </details>
@@ -551,6 +625,68 @@ docker run --rm -it --net=host -e TARGET_IP=192.168.1.14 \
 
 ---
 
+## Initial Setup on Google Pixel 9 Pro (Podroid)
+
+Like `kir-s26-ultra`, `kir-pixel9-pro` runs as a persistent NixOS system container (`boot.isContainer = true`) inside [Podroid](https://github.com/ExTV/Podroid), using the Pixel 9 Pro's **AVF / pKVM** virtualization backend (`192.168.1.15`).
+
+### 1. Podroid VM & Port Forwards
+1. Install Podroid on the Pixel 9 Pro, enable **SSH** (Dropbear `:9922`), enable **Auto-start / Auto-restart VM**, set Android Battery usage to **Unrestricted**, and allocate **8 GB RAM**.
+2. Assign static DHCP reservation `192.168.1.15` on `kir-router`.
+3. Bootstrap the NixOS container and verify SSH on `:2222`:
+   ```bash
+   TARGET_HOST=kir-pixel9-pro ./docker/podroid-bootstrap.sh 192.168.1.15
+   ssh -p 2222 root@192.168.1.15 "hostname && rpi-services-status"
+   ```
+4. Register persistent Podroid port forwards (Dozzle, Kirkland HA, Ottawa HA, Health API, and HomeKit bridges):
+   ```bash
+   ssh -p 9922 root@192.168.1.15 '
+     cat <<'\''EOF'\'' > /mnt/persist/nixos/podroid-forwards.conf
+   7007 7007 tcp
+   8123 8123 tcp
+   8124 8124 tcp
+   9199 9199 tcp
+   21064 21064 tcp
+   21065 21065 tcp
+   21066 21066 tcp
+   EOF
+     while read -r h g proto _; do
+       /usr/local/bin/podroid-forward add "$h" "$g" "$proto"
+     done < /mnt/persist/nixos/podroid-forwards.conf
+     /usr/local/bin/podroid-forward list
+   '
+   ```
+
+### 2. Tailscale, Secrets & Home Assistant Appdata
+1. Connect Tailscale (`--accept-routes` for Ottawa `192.168.2.0/24`; `tailscale-lan-route-fix.service` keeps Kirkland `192.168.1.0/24` local):
+   ```bash
+   ssh -p 2222 root@192.168.1.15 "tailscale up --accept-routes --accept-dns=false"
+   ```
+2. Run onboarding (`ssh -p 2222 -t root@192.168.1.15 "rpi-onboard"`) for `mqtt.env` (`MQTT_HOST=192.168.1.9`), `restic-password`, and `rclone.conf`.
+3. Place or restore Home Assistant `/config` directories under `/persist/docker/homeassistant` (`:8123`) and `/persist/docker/homeassistant-ottawa` (`:8124`), then deploy updates anytime via `./docker-rebuild.sh kir-pixel9-pro`.
+
+---
+
+## Declarative OpenWrt Router Management (`kir-router`)
+
+The Netgear WAX202 router (`192.168.1.1`) is configured declaratively from [`openwrt/hosts/kir-router.nix`](openwrt/hosts/kir-router.nix) and compiled into deterministic UCI commands by [`openwrt/lib/uci.nix`](openwrt/lib/uci.nix).
+
+### Secrets Setup
+Sensitive credentials (Wi-Fi passphrases, root password hash if managed) are kept in a gitignored env file and substituted cleanly at deploy time:
+```bash
+cp openwrt/secrets.env.example openwrt/secrets.env
+# Or pull current secrets directly from the running router:
+./openwrt-deploy.sh pull-secrets kir-router
+```
+
+### Deployment Workflow ([`./openwrt-deploy.sh`](openwrt-deploy.sh))
+| Command | Description |
+| :--- | :--- |
+| `./openwrt-deploy.sh backup kir-router` | Saves a timestamped `sysupgrade -b` tarball under gitignored `openwrt/backups/` |
+| `./openwrt-deploy.sh diff kir-router` | Evaluates the Nix config, validates UCI syntax on `192.168.1.1`, and prints semantic diffs |
+| `./openwrt-deploy.sh switch kir-router` | Runs `backup` + `diff`, installs missing `opkg` packages, reloads affected services, and arms a **90-second auto-rollback** timer until SSH confirmation completes |
+
+---
+
 ## Automated Testing & CI
 
 ### 1. Fast Systemd Container Integration Test
@@ -566,6 +702,7 @@ A dedicated integration test runner ([`tests/test-systemd-container.sh`](tests/t
 ./docker-rebuild.sh kir-pi-primary test-container
 ./docker-rebuild.sh kir-pi-secondary test-container
 ./docker-rebuild.sh kir-s26-ultra test-container
+./docker-rebuild.sh kir-pixel9-pro test-container
 ```
 
 **What the test verifies:**
