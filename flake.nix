@@ -92,13 +92,13 @@
         kir-pi-primary-image = self.nixosConfigurations.kir-pi-primary.config.system.build.sdImage;
         kir-pi-secondary-image = self.nixosConfigurations.kir-pi-secondary.config.system.build.sdImage;
         ott-pi-primary-image = self.nixosConfigurations.ott-pi-primary.config.system.build.sdImage;
-        openwrt-kir-router = import ./openwrt/hosts/kir-router.nix {
+        openwrt-kir-router = import ./openwrt/hosts/kir-router {
           pkgs = nixpkgs.legacyPackages.aarch64-linux;
         };
       };
 
       packages.x86_64-linux = {
-        openwrt-kir-router = import ./openwrt/hosts/kir-router.nix {
+        openwrt-kir-router = import ./openwrt/hosts/kir-router {
           pkgs = nixpkgs.legacyPackages.x86_64-linux;
         };
       };

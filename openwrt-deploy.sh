@@ -23,7 +23,7 @@ Commands:
   backup        Save a full `sysupgrade -b` tarball into openwrt/backups/
   pull-secrets  Populate gitignored openwrt/secrets.env from the live router
   diff          Build Nix config, validate via remote UCI, and show semantic diff
-  switch        Backup, diff, install missing packages, apply with 90s auto-rollback
+  switch        Backup, diff, install missing packages, apply with 75s auto-rollback
 
 Options:
   host          Target router name under openwrt/hosts/ (default: kir-router)
@@ -53,14 +53,16 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 
-HOST_FILE="openwrt/hosts/${HOST}.nix"
-SECRETS_FILE="openwrt/secrets.env"
-BACKUP_DIR="openwrt/backups"
-
-if [ ! -f "$HOST_FILE" ]; then
-  echo -e "${RED}Error: Unknown OpenWrt host '${HOST}' (${HOST_FILE} not found).${NC}" >&2
+if [ -f "openwrt/hosts/${HOST}/default.nix" ]; then
+  HOST_FILE="openwrt/hosts/${HOST}/default.nix"
+elif [ -f "openwrt/hosts/${HOST}.nix" ]; then
+  HOST_FILE="openwrt/hosts/${HOST}.nix"
+else
+  echo -e "${RED}Error: Unknown OpenWrt host '${HOST}' (neither openwrt/hosts/${HOST}/default.nix nor openwrt/hosts/${HOST}.nix found).${NC}" >&2
   exit 1
 fi
+SECRETS_FILE="openwrt/secrets.env"
+BACKUP_DIR="openwrt/backups"
 
 TARGET_IP=$(sed -n 's/^[[:space:]]*targetIp = "\([^"]*\)";/\1/p' "$HOST_FILE" | head -n 1)
 if [ -z "$TARGET_IP" ]; then
@@ -69,9 +71,14 @@ if [ -z "$TARGET_IP" ]; then
 fi
 
 SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=8)
+SSH_CHECK_OPTS=(-o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=4)
 
 remote_ssh() {
   ssh "${SSH_OPTS[@]}" "root@${TARGET_IP}" "$@"
+}
+
+remote_ssh_check() {
+  ssh "${SSH_CHECK_OPTS[@]}" "root@${TARGET_IP}" "$@"
 }
 
 TMP_DIR=""
@@ -163,7 +170,7 @@ for file_path in sorted(cfg_dir.iterdir()):
     if not file_path.is_file():
         continue
     text = file_path.read_text(encoding="utf-8")
-    replaced = pattern.sub(lambda m: secrets[m.group(1)], text)
+    replaced = pattern.sub(lambda m: secrets[m.group(1)].replace("'", "'\\''"), text)
     file_path.write_text(replaced, encoding="utf-8")
 PY
 }
@@ -196,11 +203,9 @@ do_pull_secrets() {
 
   remote_ssh '
     set -eu
-    k0=$(uci -q get wireless.default_radio0.key || true)
-    k1=$(uci -q get wireless.default_radio1.key || true)
+    k_main=$(uci -q get wireless.default_radio0.key || uci -q get wireless.default_radio1.key || true)
     k_iot=$(uci -q get wireless.iot_radio0.key || true)
-    printf "KV\tWIFI_KEY_RADIO0\t%s\n" "$k0"
-    printf "KV\tWIFI_KEY_RADIO1\t%s\n" "$k1"
+    printf "KV\tWIFI_KEY_MAIN\t%s\n" "$k_main"
     if [ -n "$k_iot" ]; then
       printf "KV\tWIFI_KEY_IOT\t%s\n" "$k_iot"
     fi
@@ -226,7 +231,7 @@ do_pull_secrets() {
       i=$((i + 1))
     done
   ' | python3 -c '
-import pathlib, re, sys
+import os, pathlib, re, sys
 
 out = pathlib.Path(sys.argv[1])
 existing = {}
@@ -253,9 +258,17 @@ for raw in sys.stdin.read().splitlines():
 
 if "WIFI_KEY_IOT" not in seen and "WIFI_KEY_IOT" in existing:
     existing_iot = existing["WIFI_KEY_IOT"]
-    lines.insert(2 if len(lines) >= 2 else len(lines), f"WIFI_KEY_IOT={existing_iot}")
+    lines.insert(1 if len(lines) >= 1 else len(lines), f"WIFI_KEY_IOT={existing_iot}")
+    seen.add("WIFI_KEY_IOT")
 
-out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+for k, v in existing.items():
+    if k not in seen:
+        lines.append(f"{k}={v}")
+
+tmp_out = out.with_name(f".{out.name}.tmp.{os.getpid()}")
+tmp_out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+os.chmod(tmp_out, 0o600)
+os.replace(tmp_out, out)
 ' "$SECRETS_FILE"
 
   chmod 600 "$SECRETS_FILE"
@@ -275,6 +288,10 @@ compute_diff() {
   chmod 700 "$TMP_DIR"
 
   build_nix_output "$TMP_DIR"
+  if [ -f "$TMP_DIR/meta.env" ]; then
+    # shellcheck disable=SC1091
+    source "$TMP_DIR/meta.env"
+  fi
   apply_secrets "$TMP_DIR"
 
   echo -e "${BLUE}==> Validating and comparing UCI config against root@${TARGET_IP}...${NC}"
@@ -390,7 +407,21 @@ for m in re.finditer(
                 lineterm="",
             )
         )
-        print("\n".join(diff))
+        use_color = sys.stdout.isatty()
+        for line in diff:
+            if use_color:
+                if line.startswith(("+++", "---")):
+                    print(f"\033[1m{line}\033[0m")
+                elif line.startswith("+"):
+                    print(f"\033[0;32m{line}\033[0m")
+                elif line.startswith("-"):
+                    print(f"\033[0;31m{line}\033[0m")
+                elif line.startswith("@@"):
+                    print(f"\033[0;36m{line}\033[0m")
+                else:
+                    print(line)
+            else:
+                print(line)
 
 if missing_pkgs:
     print("Missing packages to install:", " ".join(missing_pkgs))
@@ -434,7 +465,7 @@ do_switch() {
   [ "${#MISSING_PKGS[@]}" -gt 0 ] && echo -e "${YELLOW}Packages to install: ${MISSING_PKGS[*]}${NC}"
 
   if [ "$AUTO_YES" != "true" ]; then
-    read -r -p "Apply changes to ${TARGET_IP} with 90s auto-rollback guard? [y/N] " ans
+    read -r -p "Apply changes to ${TARGET_IP} with 75s auto-rollback guard? [y/N] " ans
     case "$ans" in
       y|Y|yes|YES) ;;
       *)
@@ -460,29 +491,42 @@ do_switch() {
   fi
 
   if [ "${#CHANGED_CONFIGS[@]}" -gt 0 ]; then
-    echo -e "${BLUE}==> Arming 90s rollback guard & applying updated UCI configs...${NC}"
+    echo -e "${BLUE}==> Arming 75s rollback guard & applying updated UCI configs...${NC}"
+
+    local rollback_token
+    rollback_token=$(python3 -c 'import secrets; print(secrets.token_hex(12))')
 
     remote_ssh "
       set -eu
       rm -rf /tmp/openwrt-rollback /tmp/openwrt-nix-stage
       mkdir -p /tmp/openwrt-rollback /tmp/openwrt-nix-stage
       cp -a /etc/config/. /tmp/openwrt-rollback/
-      touch /tmp/openwrt-rollback.armed
-      (
-        sleep 90
-        if [ -f /tmp/openwrt-rollback.armed ]; then
+      printf '%s\n' '${rollback_token}' > /tmp/openwrt-rollback.armed
+      nohup sh -c '
+        sleep 75
+        if [ -f /tmp/openwrt-rollback.armed ] && [ \"\$(cat /tmp/openwrt-rollback.armed 2>/dev/null || true)\" = \"${rollback_token}\" ]; then
           cp -a /tmp/openwrt-rollback/. /etc/config/
+          [ -f /etc/config/wireless ] && { chmod 600 /etc/config/wireless; chown root:root /etc/config/wireless; }
           reload_config || true
-          /etc/init.d/network reload >/dev/null 2>&1 || true
+          /etc/init.d/network restart >/dev/null 2>&1 || true
+          /etc/init.d/firewall restart >/dev/null 2>&1 || true
+          /etc/init.d/dnsmasq restart >/dev/null 2>&1 || true
+          /etc/init.d/dropbear restart >/dev/null 2>&1 || true
+          /etc/init.d/uhttpd restart >/dev/null 2>&1 || true
+          [ -x /etc/init.d/sqm ] && /etc/init.d/sqm restart >/dev/null 2>&1 || true
           wifi reload >/dev/null 2>&1 || true
           rm -rf /tmp/openwrt-rollback /tmp/openwrt-rollback.armed
         fi
-      ) </dev/null >/dev/null 2>&1 &
+      ' </dev/null >/dev/null 2>&1 &
     "
 
     tar -cf - -C "$TMP_DIR/etc/config" "${CHANGED_CONFIGS[@]}" | remote_ssh "
       set -eu
       tar -xf - -C /etc/config
+      if [ -f /etc/config/wireless ]; then
+        chmod 600 /etc/config/wireless
+        chown root:root /etc/config/wireless
+      fi
       reload_config
       for cfg in ${CHANGED_CONFIGS[*]}; do
         case \"\$cfg\" in
@@ -493,16 +537,24 @@ do_switch() {
           dhcp)       /etc/init.d/dnsmasq restart; /etc/init.d/odhcpd restart || true ;;
           sqm)        [ -x /etc/init.d/sqm ] && { /etc/init.d/sqm enable; /etc/init.d/sqm restart; } || true ;;
           irqbalance) [ -x /etc/init.d/irqbalance ] && { /etc/init.d/irqbalance enable; /etc/init.d/irqbalance restart; } || true ;;
-          uhttpd)     /etc/init.d/uhttpd reload ;;
-          dropbear)   /etc/init.d/dropbear reload ;;
+          uhttpd)     /etc/init.d/uhttpd restart ;;
+          dropbear)   /etc/init.d/dropbear restart ;;
         esac
       done
     "
 
     echo -e "${BLUE}==> Verifying connectivity to root@${TARGET_IP} before disarming rollback...${NC}"
     local ok=false
-    for _ in $(seq 1 15); do
-      if remote_ssh "rm -f /tmp/openwrt-rollback.armed && rm -rf /tmp/openwrt-rollback /tmp/openwrt-nix-stage" 2>/dev/null; then
+    for _ in $(seq 1 12); do
+      if remote_ssh_check "
+        set -eu
+        if [ -f /tmp/openwrt-rollback.armed ] && [ \"\$(cat /tmp/openwrt-rollback.armed 2>/dev/null || true)\" = '${rollback_token}' ]; then
+          rm -f /tmp/openwrt-rollback.armed
+          rm -rf /tmp/openwrt-rollback /tmp/openwrt-nix-stage
+        else
+          exit 1
+        fi
+      " 2>/dev/null; then
         ok=true
         break
       fi
@@ -510,7 +562,7 @@ do_switch() {
     done
 
     if [ "$ok" != "true" ]; then
-      echo -e "${RED}ERROR: Lost SSH connectivity to ${TARGET_IP}; 90s auto-rollback will restore previous config!${NC}" >&2
+      echo -e "${RED}ERROR: Lost SSH connectivity or rollback token mismatch on ${TARGET_IP}; 75s auto-rollback will restore previous config!${NC}" >&2
       exit 1
     fi
   fi
