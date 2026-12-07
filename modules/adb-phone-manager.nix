@@ -8,6 +8,7 @@ let
     import json
     import os
     import re
+    import socket
     import subprocess
     import sys
     import time
@@ -20,6 +21,8 @@ let
     KEY_DIR = "${cfg.keyDir}"
     WIFI_FAIL_THRESHOLD = ${toString cfg.wifiFailThreshold}
     WIFI_COOLDOWN_SEC = ${toString cfg.wifiCooldownSeconds}
+    PODROID_FAIL_THRESHOLD = ${toString cfg.podroidFailThreshold}
+    PODROID_COOLDOWN_SEC = ${toString cfg.podroidCooldownSeconds}
     CONFIG_VERSION = "${config.system.nixos.release}"
 
     STATUS_MAP = {
@@ -242,9 +245,24 @@ let
                     "device": device_obj,
                 },
             ),
+            (
+                "binary_sensor",
+                "podroid_service",
+                {
+                    "name": "Podroid Host Service",
+                    "unique_id": f"{node_id}_podroid_service",
+                    "state_topic": state_topic,
+                    "value_template": "{{ value_json.podroid_service }}",
+                    "device_class": "running",
+                    "payload_on": "ON",
+                    "payload_off": "OFF",
+                    "expire_after": 900,
+                    "device": device_obj,
+                },
+            ),
         ]
 
-        marker = Path(f"/run/adb-discovery-{host_name}")
+        marker = Path(f"/run/adb-discovery-v2-{host_name}")
         if not marker.exists():
             for comp, obj_id, payload in discovery_defs:
                 topic = f"homeassistant/{comp}/{node_id}/{obj_id}/config"
@@ -258,18 +276,30 @@ let
             "status": batt["status"],
             "power_source": batt["power_source"],
             "usb_adb": "ON",
+            "podroid_service": "ON" if batt.get("podroid_running") else "OFF",
         }
         mqtt_publish(mqtt_cfg, state_topic, json.dumps(state_payload), retain=False)
 
 
-    def check_and_recover_wifi(serial, host_name, lan_ip):
-        fail_file = Path(f"/run/adb-wifi-fail-{host_name}")
-        cooldown_file = Path(f"/run/adb-wifi-cooldown-{host_name}")
+    def check_podroid_service(serial):
+        res = run([ADB_BIN, "-s", serial, "shell", "dumpsys", "activity", "services", "com.excp.podroid"], timeout=10)
+        if res.returncode != 0:
+            return False
+        out = res.stdout
+        return "PodroidService" in out and "isForeground=true" in out
 
-        ping_res = run([PING_BIN, "-c", "2", "-W", "2", lan_ip], timeout=8)
-        if ping_res.returncode == 0:
-            fail_file.write_text("0", encoding="utf-8")
-            return
+
+    def tcp_port_open(host, port, timeout=3):
+        try:
+            with socket.create_connection((host, port), timeout=timeout):
+                return True
+        except OSError:
+            return False
+
+
+    def record_failure_and_check_cooldown(kind, host_name, threshold, cooldown_sec):
+        fail_file = Path(f"/run/adb-{kind}-fail-{host_name}")
+        cooldown_file = Path(f"/run/adb-{kind}-cooldown-{host_name}")
 
         fails = 0
         if fail_file.is_file():
@@ -279,10 +309,10 @@ let
                 fails = 0
         fails += 1
         fail_file.write_text(str(fails), encoding="utf-8")
-        print(f"WARN: {host_name} ({lan_ip}) failed ping ({fails}/{WIFI_FAIL_THRESHOLD})")
+        print(f"WARN: {host_name} failed {kind} check ({fails}/{threshold})")
 
-        if fails < WIFI_FAIL_THRESHOLD:
-            return
+        if fails < threshold:
+            return False
 
         now = int(time.time())
         last_recovery = 0
@@ -291,17 +321,51 @@ let
                 last_recovery = int(cooldown_file.read_text(encoding="utf-8").strip())
             except ValueError:
                 last_recovery = 0
-        if now - last_recovery < WIFI_COOLDOWN_SEC:
-            remaining = WIFI_COOLDOWN_SEC - (now - last_recovery)
-            print(f"INFO: {host_name} Wi-Fi recovery in cooldown ({remaining}s remaining)")
+        if now - last_recovery < cooldown_sec:
+            remaining = cooldown_sec - (now - last_recovery)
+            print(f"INFO: {host_name} {kind} recovery in cooldown ({remaining}s remaining)")
+            return False
+
+        fail_file.write_text("0", encoding="utf-8")
+        cooldown_file.write_text(str(now), encoding="utf-8")
+        return True
+
+
+    def clear_failure(kind, host_name):
+        Path(f"/run/adb-{kind}-fail-{host_name}").write_text("0", encoding="utf-8")
+
+
+    def check_and_recover_wifi(serial, host_name, lan_ip):
+        ping_res = run([PING_BIN, "-c", "2", "-W", "2", lan_ip], timeout=8)
+        if ping_res.returncode == 0:
+            clear_failure("wifi", host_name)
+            return
+
+        if not record_failure_and_check_cooldown("wifi", host_name, WIFI_FAIL_THRESHOLD, WIFI_COOLDOWN_SEC):
             return
 
         print(f"WARN: Recovering {host_name} Wi-Fi over USB ADB (svc wifi disable/enable)...")
         run([ADB_BIN, "-s", serial, "shell", "svc", "wifi", "disable"], timeout=10)
         time.sleep(3)
         run([ADB_BIN, "-s", serial, "shell", "svc", "wifi", "enable"], timeout=10)
-        fail_file.write_text("0", encoding="utf-8")
-        cooldown_file.write_text(str(now), encoding="utf-8")
+
+
+    def check_and_recover_podroid(serial, host_name, lan_ip, podroid_running, ssh_port=2222):
+        if tcp_port_open(lan_ip, ssh_port) or podroid_running:
+            clear_failure("podroid", host_name)
+            return
+
+        if not record_failure_and_check_cooldown("podroid", host_name, PODROID_FAIL_THRESHOLD, PODROID_COOLDOWN_SEC):
+            return
+
+        print(f"WARN: Starting Podroid VM on {host_name} over USB ADB (com.excp.podroid.action.START_VM)...")
+        run([ADB_BIN, "-s", serial, "shell", "input", "keyevent", "KEYCODE_WAKEUP"], timeout=10)
+        run([ADB_BIN, "-s", serial, "shell", "wm", "dismiss-keyguard"], timeout=10)
+        time.sleep(1)
+        run(
+            [ADB_BIN, "-s", serial, "shell", "am", "start", "-a", "com.excp.podroid.action.START_VM", "-n", "com.excp.podroid/.MainActivity"],
+            timeout=15,
+        )
 
 
     def main():
@@ -325,18 +389,22 @@ let
 
             host_name = identify_phone(serial)
             if not host_name or host_name not in KNOWN_PHONES:
-                print(f"INFO: Ignoring unrecognized authorized ADB device")
+                print("INFO: Ignoring unrecognized authorized ADB device")
                 continue
 
             info = KNOWN_PHONES[host_name]
             batt_out = run([ADB_BIN, "-s", serial, "shell", "dumpsys", "battery"], timeout=10).stdout
             batt = parse_battery(batt_out)
+            podroid_running = check_podroid_service(serial)
+            batt["podroid_running"] = podroid_running
             print(
-                f"OK: {host_name} adb=ON level={batt['level']}% temp={batt['temp_c']}C "
+                f"OK: {host_name} adb=ON podroid={'ON' if podroid_running else 'OFF'} "
+                f"level={batt['level']}% temp={batt['temp_c']}C "
                 f"voltage={batt['voltage_v']}V status={batt['status']} source={batt['power_source']}"
             )
             publish_phone_telemetry(mqtt_cfg, host_name, info, batt)
             check_and_recover_wifi(serial, host_name, info["lan_ip"])
+            check_and_recover_podroid(serial, host_name, info["lan_ip"], podroid_running)
 
         return 0
 
@@ -377,6 +445,18 @@ in
       type = lib.types.int;
       default = 1800;
       description = "Minimum seconds between Wi-Fi recovery toggles for the same phone.";
+    };
+
+    podroidFailThreshold = lib.mkOption {
+      type = lib.types.int;
+      default = 2;
+      description = "Consecutive failed Podroid checks before launching START_VM over USB ADB.";
+    };
+
+    podroidCooldownSeconds = lib.mkOption {
+      type = lib.types.int;
+      default = 900;
+      description = "Minimum seconds between Podroid auto-start attempts for the same phone.";
     };
   };
 
