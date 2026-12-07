@@ -158,6 +158,7 @@
         environment = {
           HAMH_LOG_LEVEL = "info";
           HAMH_HTTP_PORT = "8482";
+          HAMH_HTTP_IP_WHITELIST = "192.168.1.0/24";
           HAMH_MDNS_NETWORK_INTERFACE = "eth0";
           NODE_OPTIONS = "--max-old-space-size=256";
         };
