@@ -26,7 +26,7 @@
       options = {
         name = "br-lan";
         type = "bridge";
-        ipv6 = 0;
+        ipv6 = 1;
       };
       lists = {
         ports = [

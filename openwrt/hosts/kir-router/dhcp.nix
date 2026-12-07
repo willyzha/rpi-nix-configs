@@ -29,7 +29,10 @@
       leasetime = "12h";
       dhcpv4 = "server";
       dhcpv6 = "disabled";
-      ra = "disabled";
+      ra = "server";
+      ra_default = 0;
+      ra_slaac = 1;
+      dns_service = 0;
     };
     lists = {
       dhcp_option = [ "6,192.168.1.11,192.168.1.12" ];
