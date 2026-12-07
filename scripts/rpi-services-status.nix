@@ -33,6 +33,7 @@ pkgs.writeShellScriptBin "rpi-services-status" ''
     "mdns-relay"
     "dlight-relay"
     "btproxy"
+    "adb-server"
   )
 
   for candidate in "''${CANDIDATES[@]}"; do
@@ -71,6 +72,7 @@ pkgs.writeShellScriptBin "rpi-services-status" ''
   TIMER_CANDIDATES=(
     "cloudflare-dyndns"
     "restic-backups-persist"
+    "adb-phone-watchdog"
   )
 
   for candidate in "''${TIMER_CANDIDATES[@]}"; do

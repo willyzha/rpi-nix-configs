@@ -16,6 +16,7 @@
     ../../modules/unraid-wol-proxy.nix
     ../../modules/mdns-relay.nix
     ../../modules/dlight-relay.nix
+    ../../modules/adb-phone-manager.nix
   ];
 
   networking = {
@@ -184,6 +185,9 @@
     mqttHost = "192.168.1.9";
     envFile = "/persist/secrets/espresense-tracker.env";
   };
+
+  # USB ADB Server, Battery Telemetry & Wi-Fi Watchdog for attached Pixel/S26 Ultra
+  services.adb-phone-manager.enable = true;
 
   system.stateVersion = "24.05";
 }
