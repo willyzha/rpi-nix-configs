@@ -27,7 +27,6 @@
       key = "@WIFI_KEY_MAIN@";
       bss_transition = 1;
       ieee80211k = 1;
-      multicast_to_unicast = 1;
       dtim_period = 3;
     };
   }
@@ -71,7 +70,6 @@
       key = "@WIFI_KEY_MAIN@";
       bss_transition = 1;
       ieee80211k = 1;
-      multicast_to_unicast = 1;
       dtim_period = 3;
     };
   }
