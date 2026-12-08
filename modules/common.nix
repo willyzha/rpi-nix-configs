@@ -39,8 +39,10 @@
   # Hardware Watchdog & Auto-Reboot on Kernel Panic
   # Note: Runtime watchdog pinging is relaxed on Pi 3B to prevent false-positive soft-resets
   # which hang the BCM2837 bootloader (PMIC/LAN9514 not power-cycled).
-  systemd.watchdog.rebootTime = "30s";
-  systemd.watchdog.kexecTime = "30s";
+  systemd.settings.Manager = {
+    RebootWatchdogSec = "30s";
+    KExecWatchdogSec = "30s";
+  };
 
   zramSwap = {
     enable = true;
@@ -65,7 +67,7 @@
   };
 
   # Expose configuration revision directly in /run/current-system/configuration-revision
-  system.extraSystemBuilderCmds = lib.optionalString (config.system.configurationRevision != null) ''
+  system.systemBuilderCommands = lib.optionalString (config.system.configurationRevision != null) ''
     echo -n "${config.system.configurationRevision}" > $out/configuration-revision
   '';
 
@@ -120,11 +122,13 @@
   services.avahi = {
     enable = true;
     nssmdns4 = true;
-    allowInterfaces = [ "eth0" ]; # Only publish real physical ethernet IP, never virtual/vrrp interfaces
-    publish = {
-      enable = true;
-      addresses = true;
-      workstation = true;
+    settings = {
+      server.allow-interfaces = [ "eth0" ]; # Only publish real physical ethernet IP, never virtual/vrrp interfaces
+      publish = {
+        "disable-publishing" = false;
+        publish-addresses = true;
+        publish-workstation = true;
+      };
     };
   };
 

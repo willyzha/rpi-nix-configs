@@ -92,6 +92,28 @@ EOF
     echo "  [OK]      /persist/secrets/cloudflare.env"
   fi
 
+  # Raw Cloudflare API token file (required by NixOS 26.11 LoadCredential)
+  if [ ! -f /persist/secrets/cloudflare-api-token ]; then
+    CF_INI="/persist/docker/swag/config/dns-conf/cloudflare.ini"
+    CF_TOKEN=""
+    if [ -f "$CF_INI" ]; then
+      CF_TOKEN=$(grep -E 'dns_cloudflare_api_token' "$CF_INI" | awk -F= '{gsub(/[ \t]/,"",$2); print $2}' || true)
+    elif [ -f /persist/secrets/cloudflare.env ]; then
+      CF_TOKEN=$(grep -E '^CLOUDFLARE_API_TOKEN=' /persist/secrets/cloudflare.env | cut -d= -f2- | tr -d '\r\n[:space:]' || true)
+    fi
+    if [ -n "$CF_TOKEN" ]; then
+      printf '%s\n' "$CF_TOKEN" > /persist/secrets/cloudflare-api-token
+      chmod 600 /persist/secrets/cloudflare-api-token
+      echo "  [CREATED] /persist/secrets/cloudflare-api-token (extracted from Cloudflare config)"
+    else
+      echo "changeme" > /persist/secrets/cloudflare-api-token
+      chmod 600 /persist/secrets/cloudflare-api-token
+      echo "  [CREATED] /persist/secrets/cloudflare-api-token (default stub: changeme)"
+    fi
+  else
+    echo "  [OK]      /persist/secrets/cloudflare-api-token"
+  fi
+
   CURRENT_HOST="''${HOST:-$(cat /proc/sys/kernel/hostname 2>/dev/null || hostname)}"
 
   # MQTT broker configuration for Home Assistant telemetry

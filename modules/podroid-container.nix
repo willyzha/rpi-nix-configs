@@ -3,7 +3,7 @@
 {
   # Run as a real systemd-based NixOS system container inside Podroid's Docker daemon
   boot.isContainer = true;
-  boot.readOnlyNixStore = false;
+  boot.nixStoreMountOpts = lib.mkForce [ ];
 
   # Override container-config.nix default ("daemon") so root inside the container
   # can write directly to the persistent /nix/store mount via nix copy / nix-env.
@@ -15,9 +15,9 @@
   zramSwap.enable = lib.mkForce false;
   services.avahi.enable = lib.mkForce false;
 
-  # Disable DHCP inside the container (Podroid manages eth0 DHCP)
+  # Disable DHCP and interface address management inside the container (Podroid manages host networking)
   networking.useDHCP = lib.mkForce false;
-  networking.interfaces.eth0.useDHCP = lib.mkForce false;
+  networking.interfaces = lib.mkForce { };
 
   # Prevent EBUSY errors on Docker bind-mounted /etc/{resolv.conf,hosts,hostname}
   networking.useHostResolvConf = lib.mkForce false;
@@ -57,10 +57,10 @@
     dates = "weekly";
     options = "--delete-older-than 14d";
   };
-  services.journald.extraConfig = lib.mkDefault ''
-    Storage=volatile
-    RuntimeMaxUse=32M
-  '';
+  services.journald.settings.Journal = {
+    Storage = lib.mkDefault "volatile";
+    RuntimeMaxUse = lib.mkDefault "32M";
+  };
 
   systemd.tmpfiles.rules = [
     "L+ /run/docker.sock - - - - /mnt/docker.sock"

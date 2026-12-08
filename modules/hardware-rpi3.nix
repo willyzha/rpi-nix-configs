@@ -4,7 +4,7 @@
   nixpkgs.hostPlatform = "aarch64-linux";
 
   boot = {
-    kernelPackages = lib.mkDefault pkgs.linuxKernel.packages.linux_rpi3;
+    kernelPackages = lib.mkDefault pkgs.linuxPackages;
     supportedFilesystems = lib.mkForce [ "ext4" "vfat" ];
 
     initrd.availableKernelModules = [
@@ -25,7 +25,9 @@
 
     # Kernel parameters: use ttyS0 for GPIO serial and tty1 for display.
     # Do NOT include ttyAMA0 because on Raspberry Pi 3/4 ttyAMA0 is wired to Bluetooth!
+    # Preserve root=fstab required by NixOS 26.11+ systemd-initrd (systemd-fstab-generator).
     kernelParams = lib.mkForce [
+      "root=fstab"
       "console=ttyS0,115200n8"
       "console=tty1"
     ];

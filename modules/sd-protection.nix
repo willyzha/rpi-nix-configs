@@ -10,7 +10,14 @@
   fileSystems."/" = {
     device = "/dev/disk/by-label/NIXOS_SD";
     fsType = "ext4";
-    options = lib.mkForce [ "ro" "noatime" ];
+    options = lib.mkForce [ "ro" "noatime" "x-initrd.mount" ];
+  };
+
+  # NixOS 26.11 systemd-initrd mounts /sysroot read-only from fstab before running prepare-root/activate.
+  # Temporarily remount /sysroot rw during initrd-nixos-activation, then restore ro before switch-root.
+  boot.initrd.systemd.services.initrd-nixos-activation = {
+    preStart = "${config.boot.initrd.systemd.package.util-linux}/bin/mount -o remount,rw /sysroot";
+    postStart = "${config.boot.initrd.systemd.package.util-linux}/bin/mount -o remount,ro /sysroot";
   };
 
   # 2. Mount /boot/firmware (RPi boot files) as read-only.
@@ -108,7 +115,7 @@
   # Ensure mount points exist and root is writable during activation
   system.activationScripts.ensurePersistMountPoints = lib.stringAfter [ ] ''
     ${pkgs.util-linux}/bin/mount -o remount,rw / || true
-    mkdir -p /persist /persist-raw /run/persist-overlay /var/lib/AdGuardHome /var/lib/tailscale /root/.cache /var/db/dhcpcd /var/lib/mosquitto /var/lib/cloudflare-dyndns
+    mkdir -p /persist /persist-raw /run/persist-overlay /var/lib/AdGuardHome /var/lib/tailscale /root/.cache /var/db/dhcpcd /var/lib/dhcpcd /var/lib/lastlog /var/lib/mosquitto /var/lib/cloudflare-dyndns
     if [ ! -L /etc/resolv.conf ] && [ -z "$container" ]; then
       rm -f /etc/resolv.conf 2>/dev/null || true
       ln -sf /run/resolvconf/resolv.conf /etc/resolv.conf 2>/dev/null || true
@@ -117,10 +124,10 @@
 
   # 4. Volatile system logging: logs are kept in RAM only (max 32MB)
   #    Preventing constant background writes from journald.
-  services.journald.extraConfig = ''
-    Storage=volatile
-    RuntimeMaxUse=32M
-  '';
+  services.journald.settings.Journal = {
+    Storage = "volatile";
+    RuntimeMaxUse = "32M";
+  };
 
   # 5. Put /tmp and /var/cache on tmpfs in RAM
   boot.tmp.useTmpfs = true;
@@ -131,6 +138,13 @@
     device = "tmpfs";
     fsType = "tmpfs";
     options = [ "nosuid" "nodev" "noatime" "mode=0755" "size=64M" ];
+  };
+
+  # Volatile /var/tmp in RAM: allows PrivateTmp= services and systemd-tmpfiles-clean on read-only root
+  fileSystems."/var/tmp" = {
+    device = "tmpfs";
+    fsType = "tmpfs";
+    options = [ "nosuid" "nodev" "noatime" "mode=1777" "size=64M" ];
   };
 
   # Volatile root user cache in RAM: allows root tools (restic, curl, git) to write cache on read-only root
@@ -161,6 +175,24 @@
     options = [ "nosuid" "nodev" "noatime" "mode=0750" "size=4M" ];
   };
 
+  # Volatile dhcpcd leases in RAM (NixOS 26.11+ StateDirectory=/var/lib/dhcpcd)
+  fileSystems."/var/lib/dhcpcd" = {
+    device = "tmpfs";
+    fsType = "tmpfs";
+    options = [ "nosuid" "nodev" "noatime" "mode=0755" "size=4M" ];
+  };
+
+  # Volatile lastlog2 state in RAM (prevents lastlog2-import / pam_lastlog2 RO root failures)
+  fileSystems."/var/lib/lastlog" = {
+    device = "tmpfs";
+    fsType = "tmpfs";
+    options = [ "nosuid" "nodev" "noatime" "mode=0755" "size=1M" ];
+  };
+
+  # Disable legacy /var/log/lastlog -> lastlog2 migration on read-only root
+  # (ExecStartPost `mv /var/log/lastlog /var/log/lastlog.migrated` fails on RO /)
+  systemd.services.lastlog2-import.enable = lib.mkForce false;
+
   # Volatile AdGuard Home state in RAM: completely ephemeral, zero SD wear, 100% declarative
   fileSystems."/var/lib/AdGuardHome" = lib.mkIf (config.services ? adguardhome && config.services.adguardhome.enable) {
     device = "tmpfs";
@@ -171,6 +203,7 @@
   # Persistent Tailscale state: bind-mounted from /persist so auth and IP keys survive reboots
   fileSystems."/var/lib/tailscale" = lib.mkIf (config.services ? tailscale && config.services.tailscale.enable) {
     device = "/persist/var/lib/tailscale";
+    fsType = "none";
     options = [ "bind" "nofail" "x-systemd.device-timeout=30s" "x-systemd.requires=persist.mount" "x-systemd.after=persist.mount" ];
     noCheck = true;
     depends = [ "/persist" ];
@@ -343,6 +376,11 @@ EOF
               chmod 600 "$TMP_PERSIST/secrets/cloudflare.env"
             fi
 
+            if [ ! -f "$TMP_PERSIST/secrets/cloudflare-api-token" ]; then
+              echo "changeme" > "$TMP_PERSIST/secrets/cloudflare-api-token"
+              chmod 600 "$TMP_PERSIST/secrets/cloudflare-api-token"
+            fi
+
             if [ ! -f "$TMP_PERSIST/secrets/matter-hub.env" ]; then
               cat <<'EOF' > "$TMP_PERSIST/secrets/matter-hub.env"
 HAMH_HOME_ASSISTANT_URL=http://homeassistant.local:8123
@@ -429,7 +467,7 @@ EOF
 
         # Pre-create mount point directories on root filesystem for bind mounts
         ${pkgs.util-linux}/bin/mount -o remount,rw / || true
-        mkdir -p /persist /persist-raw /run/persist-overlay /var/lib/tailscale /var/lib/AdGuardHome /var/lib/docker /nix/var/nix/daemon-socket /var/lib/nut /root/.cache /var/db/dhcpcd /var/lib/mosquitto /var/lib/bluetooth /var/lib/cloudflare-dyndns
+        mkdir -p /persist /persist-raw /run/persist-overlay /var/lib/tailscale /var/lib/AdGuardHome /var/lib/docker /nix/var/nix/daemon-socket /var/lib/nut /root/.cache /var/db/dhcpcd /var/lib/dhcpcd /var/lib/lastlog /var/lib/mosquitto /var/lib/bluetooth /var/lib/cloudflare-dyndns
         if [ ! -L /etc/resolv.conf ] && [ -z "$container" ]; then
           rm -f /etc/resolv.conf 2>/dev/null || true
           ln -sf /run/resolvconf/resolv.conf /etc/resolv.conf 2>/dev/null || true

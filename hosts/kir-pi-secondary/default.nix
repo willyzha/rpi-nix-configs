@@ -123,7 +123,7 @@
   };
 
   # 2. Cloudflare Dynamic DNS Updater (Secondary Node - Redundant HA)
-  services.cloudflare-ddns.enable = true;
+  services.rpi-cloudflare-ddns.enable = true;
 
   # 3. Dozzle Log Agent (Streams container logs to kir-pi-primary Dozzle Hub)
   services.dozzle-cluster = {

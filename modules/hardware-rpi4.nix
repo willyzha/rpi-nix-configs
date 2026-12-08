@@ -4,7 +4,7 @@
   nixpkgs.hostPlatform = "aarch64-linux";
 
   boot = {
-    kernelPackages = lib.mkDefault pkgs.linuxKernel.packages.linux_rpi4;
+    kernelPackages = lib.mkDefault pkgs.linuxPackages;
     supportedFilesystems = lib.mkForce [ "ext4" "vfat" ];
 
     initrd.availableKernelModules = [
@@ -27,7 +27,9 @@
 
     # Kernel parameters: use ttyS0 for GPIO serial and tty1 for display.
     # Do NOT include ttyAMA0 because on Raspberry Pi 3/4 ttyAMA0 is wired to Bluetooth!
+    # Preserve root=fstab required by NixOS 26.11+ systemd-initrd (systemd-fstab-generator).
     kernelParams = lib.mkForce [
+      "root=fstab"
       "console=ttyS0,115200n8"
       "console=tty1"
     ];
@@ -46,33 +48,6 @@
   # Enable Raspberry Pi hardware support
   hardware.enableRedistributableFirmware = true;
 
-  # Raspberry Pi 4 Bluetooth UART overlay:
-  # Upstream mainline devicetree defaults uart0_pins to pins <32 33> (TX/RX only),
-  # omitting hardware flow control CTS (30) and RTS (31). The BCM43455 requires RTS/CTS,
-  # causing command 0xfc18 (HCI_VSC_UPDATE_BAUDRATE) to time out without this overlay.
-  hardware.deviceTree = {
-    enable = true;
-    filter = "bcm2711-rpi-4*.dtb";
-    overlays = [
-      {
-        name = "rpi4-bluetooth";
-        dtsText = ''
-          /dts-v1/;
-          /plugin/;
-
-          / {
-              compatible = "brcm,bcm2711";
-
-              fragment@0 {
-                  target = <&uart0_pins>;
-                  __overlay__ {
-                          brcm,pins = <30 31 32 33>;
-                          brcm,pull = <2 0 0 2>;
-                  };
-              };
-          };
-        '';
-      }
-    ];
-  };
+  # Note: Mainline Linux 6.18+ (bcm2711-rpi-4-b.dts) now configures &uart0 with
+  # uart0_ctsrts_gpio30, uart0_gpio32, and uart-has-rtscts natively.
 }

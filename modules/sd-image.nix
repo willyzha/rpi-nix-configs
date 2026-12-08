@@ -6,10 +6,11 @@
   ];
 
   # SD Card Image Build Options
+  image.baseName = "${config.networking.hostName}-nixos";
+
   sdImage = {
     # Compress with zstd for fast download and small GitHub Release file size
     compressImage = true;
-    imageName = "${config.networking.hostName}-nixos.img";
     # Do not auto-expand root partition to 100% on boot; leaves room for /persist
     expandOnBoot = false;
   };

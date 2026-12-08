@@ -8,9 +8,10 @@
   services.adguardhome = {
     enable = lib.mkDefault true;
     mutableSettings = false; # Strict GitOps: Web UI changes are wiped on service restart/rebuild
-    port = lib.mkDefault 3000; # Web UI accessible at http://<node-ip>:3000
 
     settings = {
+      http.address = lib.mkDefault "0.0.0.0:3000"; # Web UI accessible at http://<node-ip>:3000
+
       dns = {
         bind_hosts = [ "0.0.0.0" ];
         port = 53;

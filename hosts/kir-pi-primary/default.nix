@@ -121,12 +121,12 @@
     };
     users.monuser = {
       passwordFile = "/persist/secrets/nut-monuser-password";
-      upsmon = "master";
+      upsmon = "primary";
     };
   };
 
   # 5. Cloudflare Dynamic DNS Updater (Primary Node)
-  services.cloudflare-ddns.enable = true;
+  services.rpi-cloudflare-ddns.enable = true;
 
   # 6. Cluster Observability (Dozzle Hub)
   services.dozzle-cluster = {

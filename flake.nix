@@ -2,7 +2,7 @@
   description = "NixOS configurations for Raspberry Pi nodes with zero-wear SD card protection";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
   };
 
@@ -10,7 +10,7 @@
     let
       system = "aarch64-linux";
       tailscaleOverlay = final: prev: {
-        tailscale = nixpkgs-unstable.legacyPackages.${prev.system}.tailscale;
+        tailscale = nixpkgs-unstable.legacyPackages.${prev.stdenv.hostPlatform.system}.tailscale;
       };
     in {
       nixosConfigurations = {
