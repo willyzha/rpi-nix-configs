@@ -67,7 +67,6 @@ Declarative NixOS and OpenWrt configurations across Raspberry Pi nodes (built wi
   - [**Autobrr**](https://autobrr.com/): Release automation and IRC/RSS announcer monitoring (Port `7474`).
   - [**Dozzle Agent**](https://dozzle.dev/): Lightweight log streaming agent connected by `kir-pi-primary` Dozzle Hub (Port `7007`).
   - [**Homepage**](https://gethomepage.dev/): Read-only declarative homelab dashboard linking all cluster services (Port `3001`).
-  - [**Prowlarr**](https://prowlarr.com/): Indexer manager and tracker proxy syncing to Sonarr/Radarr (Port `9696`).
   - [**3x-ui**](https://github.com/MHSanaei/3x-ui): Xray VPN panel, subscription server, and proxy (Ports `16802`, `20443`, `25482`).
   - [**SmartThings MQTT Bridge**](https://github.com/willyzha/smartthings-mqtt-bridge): SmartThings API-to-MQTT bridge for Home Assistant (Port `8765`).
 
@@ -516,7 +515,6 @@ ssh -p 9922 root@192.168.1.14 '
 7007 7007 tcp
 7474 7474 tcp
 8765 8765 tcp
-9696 9696 tcp
 16802 16802 tcp
 20443 20443 tcp
 25482 25482 tcp
@@ -568,7 +566,7 @@ ssh -p 2222 root@192.168.1.14 '
     --password-file /persist/secrets/restic-password --no-cache \
     restore latest --target / --include /persist/docker
   systemctl restart \
-    docker-autobrr docker-prowlarr \
+    docker-autobrr \
     docker-smartthings-mqtt-bridge docker-3x-ui
 '
 ```
@@ -581,18 +579,14 @@ ssh -p 2222 root@192.168.1.14 '
 1. **Create persistent directories** with UID `1000:1000` ownership for non-root containers:
    ```bash
    ssh -p 2222 root@192.168.1.14 '
-     mkdir -p /persist/docker/{autobrr,prowlarr,3x-ui,smartthings-mqtt-bridge}
-     chown -R 1000:1000 /persist/docker/{autobrr,prowlarr}
+     mkdir -p /persist/docker/{autobrr,3x-ui,smartthings-mqtt-bridge}
+     chown -R 1000:1000 /persist/docker/autobrr
    '
    ```
 
 2. **Service-by-service configuration**:
    - **Homepage (`http://192.168.1.14:3001/`)** & **Dozzle Agent (`192.168.1.14:7007`)**: 100% declarative in Nix ([`modules/homepage.nix`](modules/homepage.nix) / [`modules/dozzle.nix`](modules/dozzle.nix)); no appdata setup required.
    - **Autobrr (`http://192.168.1.14:7474/`)**: Stored in `/persist/docker/autobrr` (`autobrr.db`, `config.toml`). Configure indexers, IRC networks, and download client (`http://192.168.1.10:8081` for qBittorrent) in the Web UI.
-   - **Prowlarr (`http://192.168.1.14:9696/`)**: Stored in `/persist/docker/prowlarr`.
-     - If migrating an existing `config.xml` from another host, ensure `<AllowedHosts>*</AllowedHosts>` (or `192.168.1.14`) is set so ASP.NET host filtering accepts LAN requests.
-     - Under **Settings -> Apps**, set **Prowlarr Server** to `http://192.168.1.14:9696` for Sonarr (`http://192.168.1.10:8990`) and Radarr (`http://192.168.1.10:7878`), then sync apps.
-     - Under **Settings -> Indexers -> FlareSolverr**, point the proxy to Unraid (`http://192.168.1.10:8191/`), as headless Chromium is too slow under QEMU TCG emulation.
    - **SmartThings MQTT Bridge (`http://192.168.1.14:8765/health`)**: Connects declaratively to HA Mosquitto VIP `192.168.1.9:1883` (`hosts/kir-s26-ultra/default.nix`). Copy or authenticate `storage_state.json` at `/persist/docker/smartthings-mqtt-bridge/storage_state.json`, then restart `docker-smartthings-mqtt-bridge`.
 
 </details>

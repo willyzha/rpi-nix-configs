@@ -39,7 +39,6 @@
 
   # Restic daily backup of persistent NixOS state, Tailscale state, and container appdata
   services.restic-backup-cluster.sqliteDatabases = [
-    "/persist/docker/prowlarr/prowlarr.db"
     "/persist/docker/autobrr/autobrr.db"
     "/persist/docker/3x-ui/db/x-ui.db"
   ];
@@ -52,14 +51,6 @@
     extraBackupArgs = [ ];
     exclude = [
       "/persist/var/cache"
-      "/persist/docker/prowlarr/logs"
-      "/persist/docker/prowlarr/Backups"
-      "/persist/docker/prowlarr/prowlarr.db"
-      "/persist/docker/prowlarr/prowlarr.db-wal"
-      "/persist/docker/prowlarr/prowlarr.db-shm"
-      "/persist/docker/prowlarr/logs.db"
-      "/persist/docker/prowlarr/logs.db-shm"
-      "/persist/docker/prowlarr/logs.db-wal"
       "/persist/docker/autobrr/autobrr.db"
       "/persist/docker/autobrr/autobrr.db-wal"
       "/persist/docker/autobrr/autobrr.db-shm"
@@ -91,26 +82,6 @@
       };
       volumes = [
         "/mnt/persist/nixos/persist/docker/autobrr:/config"
-      ];
-      extraOptions = [
-        "--log-opt=max-size=5m"
-        "--log-opt=max-file=2"
-      ];
-    };
-
-    prowlarr = {
-      image = "linuxserver/prowlarr:latest";
-      autoStart = true;
-      log-driver = "json-file";
-      ports = [ "9696:9696" ];
-      environment = {
-        PUID = "1000";
-        PGID = "1000";
-        UMASK = "022";
-        TZ = "America/Los_Angeles";
-      };
-      volumes = [
-        "/mnt/persist/nixos/persist/docker/prowlarr:/config"
       ];
       extraOptions = [
         "--log-opt=max-size=5m"

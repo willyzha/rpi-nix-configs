@@ -186,11 +186,6 @@ let
             href: http://192.168.1.14:7474
             siteMonitor: http://192.168.1.14:7474
             description: Release automation
-        - Prowlarr:
-            icon: prowlarr.png
-            href: http://192.168.1.14:9696
-            siteMonitor: http://192.168.1.14:9696/ping
-            description: Indexer manager
         - SmartThings Bridge:
             icon: mdi-home-automation
             href: http://192.168.1.14:8765/health
@@ -276,6 +271,10 @@ let
             icon: frigate.png
             href: "https://frigate.{{HOMEPAGE_VAR_DOMAIN}}"
             description: Camera NVR (auto-wakes Unraid)
+        - Prowlarr:
+            icon: prowlarr.png
+            href: http://192.168.1.10:9696
+            description: Indexer manager (Unraid)
   '';
 
   widgetsYaml = ''
