@@ -86,6 +86,28 @@ let
       ${lib.optionalString (cfg.mdns && cfg.mdnsInterface != "") ''-mdns-iface "${cfg.mdnsInterface}"''} \
       -usb-reset=${lib.boolToString cfg.usbReset}
   '';
+
+  rebindScript = pkgs.writeShellScript "btproxy-rebind" ''
+    set -euo pipefail
+    NEW_DEV="$1"
+    case "$NEW_DEV" in
+      hci[0-9]|hci[0-9][0-9]) ;;
+      *) exit 0 ;;
+    esac
+    PID=$(${pkgs.systemd}/bin/systemctl show -p MainPID --value btproxy.service 2>/dev/null || echo 0)
+    if [ -n "$PID" ] && [ "$PID" -gt 1 ] && [ -r "/proc/$PID/cmdline" ]; then
+      CMDLINE=$(${pkgs.coreutils}/bin/tr '\0' ' ' < "/proc/$PID/cmdline" || true)
+      case " $CMDLINE " in
+        *" $NEW_DEV "*)
+          # Already bound to this adapter; nothing to do
+          exit 0
+          ;;
+      esac
+      # Allow USB BT firmware (e.g. RTL8761BU) ~2s to finish loading before rebinding
+      ${pkgs.coreutils}/bin/sleep 2
+      ${pkgs.systemd}/bin/systemctl try-restart --no-block btproxy.service || true
+    fi
+  '';
 in
 {
   options.services.btproxy = {
@@ -165,5 +187,9 @@ in
         MemoryMax = "48M";
       };
     };
+
+    services.udev.extraRules = lib.mkIf cfg.preferUsb ''
+      ACTION=="add", SUBSYSTEM=="bluetooth", ENV{DEVTYPE}=="host", KERNEL=="hci[0-9]*", DEVPATH=="*/usb*", RUN+="${pkgs.systemd}/bin/systemd-run --no-block --collect --unit=btproxy-rebind-%k ${rebindScript} %k"
+    '';
   };
 }
