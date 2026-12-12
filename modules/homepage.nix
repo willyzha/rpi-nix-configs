@@ -188,9 +188,9 @@ let
             description: Release automation
         - SmartThings Bridge:
             icon: mdi-home-automation
-            href: http://192.168.1.14:8765/health
+            href: http://192.168.1.14:8765/
             siteMonitor: http://192.168.1.14:8765/health
-            description: SmartThings MQTT bridge
+            description: SmartThings MQTT bridge & cookie UI
         - 3x-ui:
             icon: mdi-shield-lock
             href: "{{HOMEPAGE_VAR_XUI_URL}}"

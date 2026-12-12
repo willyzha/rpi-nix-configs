@@ -101,7 +101,6 @@
         MQTT_PORT = "1883";
         MQTT_TOPIC_PREFIX = "smartthings";
         MQTT_DISCOVERY_PREFIX = "homeassistant";
-        ENABLE_PAT_ROTATION = "false";
       };
       volumes = [
         "/mnt/persist/nixos/persist/docker/smartthings-mqtt-bridge:/app/data"
