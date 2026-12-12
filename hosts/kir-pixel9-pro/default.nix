@@ -62,10 +62,7 @@
   };
 
   # 4. Restic daily backup of persistent NixOS state, Tailscale state, and HA appdata
-  services.restic-backup-cluster.sqliteDatabases = [
-    "/persist/docker/homeassistant/home-assistant_v2.db"
-    "/persist/docker/homeassistant-ottawa/home-assistant_v2.db"
-  ];
+  services.restic-backup-cluster.sqliteDatabases = [ ];
 
   services.restic.backups.persist = {
     paths = [
@@ -75,26 +72,76 @@
     extraBackupArgs = [ ];
     exclude = [
       "/persist/var/cache"
+      "**/__pycache__"
       "/persist/docker/homeassistant/backups"
       "/persist/docker/homeassistant/.cache"
       "/persist/docker/homeassistant/tts"
       "/persist/docker/homeassistant/home-assistant.log*"
-      "/persist/docker/homeassistant/home-assistant_v2.db"
-      "/persist/docker/homeassistant/home-assistant_v2.db-wal"
-      "/persist/docker/homeassistant/home-assistant_v2.db-shm"
+      "/persist/docker/homeassistant/home-assistant_v2.db*"
       "/persist/docker/homeassistant-ottawa/backups"
       "/persist/docker/homeassistant-ottawa/.cache"
       "/persist/docker/homeassistant-ottawa/tts"
       "/persist/docker/homeassistant-ottawa/home-assistant.log*"
-      "/persist/docker/homeassistant-ottawa/home-assistant_v2.db"
-      "/persist/docker/homeassistant-ottawa/home-assistant_v2.db-wal"
-      "/persist/docker/homeassistant-ottawa/home-assistant_v2.db-shm"
+      "/persist/docker/homeassistant-ottawa/home-assistant_v2.db*"
     ];
   };
 
   systemd.services."restic-backups-persist".serviceConfig = {
     MemoryMax = "512M";
     MemoryHigh = "400M";
+  };
+
+  # Keep only 1 copy of Home Assistant SQLite databases to save Dropbox space
+  services.restic.backups.ha-db = let
+    haDatabases = [
+      "/persist/docker/homeassistant/home-assistant_v2.db"
+      "/persist/docker/homeassistant-ottawa/home-assistant_v2.db"
+    ];
+  in {
+    repository = "rclone:dropbox:backups/kir-pixel9-pro-db";
+    initialize = true;
+    rcloneConfigFile = "/persist/secrets/rclone.conf";
+    passwordFile = "/persist/secrets/restic-password";
+    paths = map (db: "${db}.restic-snap") haDatabases;
+    extraBackupArgs = [ ];
+    backupPrepareCommand = ''
+      if [ "$(${pkgs.coreutils}/bin/tr -d '[:space:]' < /persist/secrets/restic-password 2>/dev/null || true)" = "changeme" ]; then
+        echo "Refusing restic backup: restic-password is still the placeholder 'changeme'." >&2
+        exit 1
+      fi
+      ${builtins.concatStringsSep "\n" (map (db: ''
+        if [ -f "${db}" ]; then
+          ${pkgs.sqlite}/bin/sqlite3 "${db}" ".timeout 10000" ".backup '${db}.restic-snap'"
+        fi
+      '') haDatabases)}
+    '';
+    backupCleanupCommand = ''
+      ${builtins.concatStringsSep "\n" (map (db: ''
+        rm -f "${db}.restic-snap"
+      '') haDatabases)}
+    '';
+    timerConfig = {
+      OnCalendar = "03:40";
+      Persistent = true;
+    };
+    pruneOpts = [
+      "--keep-last 1"
+    ];
+  };
+
+  systemd.services."restic-backups-ha-db" = {
+    serviceConfig = {
+      Nice = 19;
+      CPUSchedulingPolicy = "idle";
+      IOSchedulingClass = "idle";
+      IOSchedulingPriority = 7;
+      MemoryMax = "512M";
+      MemoryHigh = "400M";
+    };
+    environment = {
+      GOMAXPROCS = "1";
+      GOGC = "20";
+    };
   };
 
   # ---------------------------------------------------------------------------
