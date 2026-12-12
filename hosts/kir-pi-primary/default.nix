@@ -17,6 +17,7 @@
     ../../modules/mdns-relay.nix
     ../../modules/dlight-relay.nix
     ../../modules/adb-phone-manager.nix
+    ../../modules/container-auto-update.nix
   ];
 
   networking = {
@@ -188,6 +189,24 @@
 
   # USB ADB Server, Battery Telemetry & Wi-Fi Watchdog for attached Pixel/S26 Ultra
   services.adb-phone-manager.enable = true;
+
+  # Weekly automated update for public-facing SWAG reverse proxy (runs after kir-pi-secondary succeeds)
+  services.container-auto-update = {
+    enable = true;
+    onCalendar = "Sun *-*-* 04:30:00";
+    preCheckUrls = [
+      "http://192.168.1.12:9199/unit/docker-swag"
+      "http://192.168.1.12:9199/tcp/443"
+    ];
+    containers = [
+      {
+        name = "swag";
+        healthCheckUrl = "https://127.0.0.1:443";
+        healthCheckRequire2xx = true;
+        healthTimeout = 90;
+      }
+    ];
+  };
 
   system.stateVersion = "24.05";
 }

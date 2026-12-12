@@ -7,6 +7,7 @@
     ../../modules/dozzle.nix
     ../../modules/homepage.nix
     ../../modules/health-endpoint.nix
+    ../../modules/container-auto-update.nix
   ];
 
   networking.hostName = "kir-s26-ultra";
@@ -134,6 +135,20 @@
         "--log-opt=max-file=2"
       ];
     };
+  };
+
+  # Weekly automated update for public-facing 3x-ui / Xray container
+  services.container-auto-update = {
+    enable = true;
+    onCalendar = "Sun *-*-* 04:15:00";
+    containers = [
+      {
+        name = "3x-ui";
+        healthCheckUrl = "http://127.0.0.1:20443";
+        healthCheckRequire2xx = false;
+        healthTimeout = 60;
+      }
+    ];
   };
 
   system.stateVersion = "24.05";

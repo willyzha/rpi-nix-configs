@@ -1,0 +1,82 @@
+name: Weekly Flake Update
+
+on:
+  schedule:
+    # Run weekly on Sunday at 10:00 UTC (02:00 PST / 03:00 PDT)
+    - cron: '0 10 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-flake:
+    name: Update flake.lock & Validate
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            substituters = https://cache.nixos.org https://nix-community.cachix.org
+            trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=
+
+      - name: Setup Magic Nix Cache
+        uses: DeterminateSystems/magic-nix-cache-action@v12
+
+      - name: Update flake.lock
+        run: nix flake update
+
+      - name: Check for flake.lock changes
+        id: check
+        run: |
+          if git diff --quiet flake.lock; then
+            echo "No flake.lock updates available."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "flake.lock updated."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate Flake & OpenWrt Configuration
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          nix flake check --no-build
+          OUT=$(nix build .#packages.aarch64-linux.openwrt-kir-router --no-link --print-out-paths)
+          MISSING=0
+          for ph in $(grep -rohE '@[A-Z0-9_]+@' "$OUT/etc/config" | tr -d '@' | sort -u); do
+            if ! grep -q "^${ph}=" openwrt/secrets.env.example; then
+              echo "ERROR: Missing OpenWrt placeholder '$ph' in openwrt/secrets.env.example" >&2
+              MISSING=1
+            fi
+          done
+          test "$MISSING" -eq 0
+
+      - name: Run Systemd Container Integration Tests
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          chmod +x ./tests/test-systemd-container.sh
+          ./tests/test-systemd-container.sh
+
+      - name: Create Pull Request
+        if: steps.check.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: "chore(flake): weekly security & package updates"
+          branch: chore/weekly-flake-update
+          delete-branch: true
+          title: "chore(flake): weekly security & package updates"
+          body: |
+            Automated weekly `nix flake update` for NixOS OS, kernel, WireGuard, Tailscale, and upstream packages.
+
+            ### Validation
+            - `nix flake check --no-build` passed
+            - `./tests/test-systemd-container.sh` passed across all hosts
+
+            ### Deployment
+            After reviewing and merging, roll out one node at a time via `./docker-rebuild.sh <host> <ip> switch --yes`.

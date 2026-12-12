@@ -7,6 +7,7 @@
     ../../modules/dozzle.nix
     ../../modules/health-endpoint.nix
     ../../modules/mdns-relay.nix
+    ../../modules/container-auto-update.nix
   ];
 
   networking.hostName = "kir-pixel9-pro";
@@ -183,6 +184,26 @@
         "--log-opt=max-file=2"
       ];
     };
+  };
+
+  # Weekly automated updates for public-facing Home Assistant containers (after 03:30/03:40 backups)
+  services.container-auto-update = {
+    enable = true;
+    onCalendar = "Sun *-*-* 04:45:00";
+    containers = [
+      {
+        name = "homeassistant";
+        healthCheckUrl = "http://127.0.0.1:8123/manifest.json";
+        healthCheckRequire2xx = true;
+        healthTimeout = 180;
+      }
+      {
+        name = "homeassistant-ottawa";
+        healthCheckUrl = "http://127.0.0.1:8124/manifest.json";
+        healthCheckRequire2xx = true;
+        healthTimeout = 180;
+      }
+    ];
   };
 
   system.stateVersion = "24.05";

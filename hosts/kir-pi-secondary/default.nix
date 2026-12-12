@@ -14,6 +14,7 @@
     ../../modules/health-endpoint.nix
     ../../modules/unraid-wol-proxy.nix
     ../../modules/btproxy.nix
+    ../../modules/container-auto-update.nix
   ];
 
   networking = {
@@ -171,6 +172,20 @@
         ];
       };
     };
+  };
+
+  # Weekly automated update for public-facing SWAG reverse proxy (standby canary runs first)
+  services.container-auto-update = {
+    enable = true;
+    onCalendar = "Sun *-*-* 04:00:00";
+    containers = [
+      {
+        name = "swag";
+        healthCheckUrl = "https://127.0.0.1:443";
+        healthCheckRequire2xx = true;
+        healthTimeout = 90;
+      }
+    ];
   };
 
   system.stateVersion = "24.05";
