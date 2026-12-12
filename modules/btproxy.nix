@@ -37,6 +37,8 @@ let
     mkdir -p "${cfg.bondDir}"
     chmod 700 "${cfg.bondDir}"
 
+    date +%s > /run/btproxy-last-start
+
     ADAPTER=""
     ADAPTER_PATH=""
 
@@ -70,6 +72,22 @@ let
       echo "ERROR: No Bluetooth HCI adapter found under /sys/class/bluetooth" >&2
       exit 1
     fi
+
+    case "$ADAPTER_PATH" in
+      */usb*)
+        dir="$ADAPTER_PATH"
+        while [ -n "$dir" ] && [ "$dir" != "/" ]; do
+          if [ -f "$dir/idVendor" ] && [ -e "$dir/authorized" ]; then
+            printf '%s\n' "$dir" > /run/btproxy-usb-dev
+            if [ -w "$dir/power/control" ]; then
+              echo on > "$dir/power/control" || true
+            fi
+            break
+          fi
+          dir=$(dirname "$dir")
+        done
+        ;;
+    esac
 
     echo "Starting btproxy on adapter $ADAPTER ($ADAPTER_PATH)"
 
@@ -106,6 +124,62 @@ let
       # Allow USB BT firmware (e.g. RTL8761BU) ~2s to finish loading before rebinding
       ${pkgs.coreutils}/bin/sleep 2
       ${pkgs.systemd}/bin/systemctl try-restart --no-block btproxy.service || true
+    fi
+  '';
+
+  recoverScript = pkgs.writeShellScript "btproxy-recover" ''
+    set -euo pipefail
+    export PATH="${lib.makeBinPath [ pkgs.coreutils ]}:$PATH"
+
+    if [ "''${SERVICE_RESULT:-}" = "success" ]; then
+      rm -f /run/btproxy-fail-count
+      exit 0
+    fi
+
+    NOW=$(date +%s)
+    LAST_START=$(cat /run/btproxy-last-start 2>/dev/null || echo 0)
+    PREV_COUNT=$(cat /run/btproxy-fail-count 2>/dev/null || echo 0)
+    case "$LAST_START" in ""|*[!0-9]*) LAST_START=0 ;; esac
+    case "$PREV_COUNT" in ""|*[!0-9]*) PREV_COUNT=0 ;; esac
+
+    if [ $((NOW - LAST_START)) -ge 60 ]; then
+      COUNT=1
+    else
+      COUNT=$((PREV_COUNT + 1))
+    fi
+    printf '%s\n' "$COUNT" > /run/btproxy-fail-count
+
+    if [ "$COUNT" -ge 2 ] && [ $((COUNT % 2)) -eq 0 ]; then
+      USB_DEV=$(cat /run/btproxy-usb-dev 2>/dev/null || true)
+      if [ -z "$USB_DEV" ] || [ ! -d "$USB_DEV" ]; then
+        USB_DEV=""
+        for h in /sys/class/bluetooth/hci*; do
+          [ -e "$h" ] || continue
+          dir=$(readlink -f "$h" 2>/dev/null || true)
+          case "$dir" in
+            */usb*)
+              while [ -n "$dir" ] && [ "$dir" != "/" ]; do
+                if [ -f "$dir/idVendor" ] && [ -e "$dir/authorized" ]; then
+                  USB_DEV="$dir"
+                  break 2
+                fi
+                dir=$(dirname "$dir")
+              done
+              ;;
+          esac
+        done
+      fi
+
+      if [ -n "$USB_DEV" ] && [ -w "$USB_DEV/authorized" ]; then
+        echo "btproxy failed $COUNT times in rapid succession; resetting USB Bluetooth adapter at $USB_DEV" >&2
+        echo 0 > "$USB_DEV/authorized" || true
+        sleep 2
+        echo 1 > "$USB_DEV/authorized" || true
+        sleep 3
+        if [ -w "$USB_DEV/power/control" ]; then
+          echo on > "$USB_DEV/power/control" || true
+        fi
+      fi
     fi
   '';
 in
@@ -175,6 +249,10 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    boot.extraModprobeConfig = lib.mkIf cfg.preferUsb ''
+      options btusb enable_autosuspend=0
+    '';
+
     systemd.services.btproxy = {
       description = "ESPHome Bluetooth Proxy (${cfg.friendlyName})";
       after = [ "network-online.target" "bluetooth.service" ];
@@ -182,6 +260,7 @@ in
       wantedBy = [ "multi-user.target" ];
       serviceConfig = {
         ExecStart = "${startScript}";
+        ExecStopPost = lib.mkIf (cfg.preferUsb && cfg.usbReset) "${recoverScript}";
         Restart = "always";
         RestartSec = "5s";
         MemoryMax = "48M";
@@ -189,6 +268,7 @@ in
     };
 
     services.udev.extraRules = lib.mkIf cfg.preferUsb ''
+      ACTION=="add", SUBSYSTEM=="usb", ATTR{bDeviceClass}=="e0", ATTR{bDeviceSubClass}=="01", ATTR{bDeviceProtocol}=="01", TEST=="power/control", ATTR{power/control}="on"
       ACTION=="add", SUBSYSTEM=="bluetooth", ENV{DEVTYPE}=="host", KERNEL=="hci[0-9]*", DEVPATH=="*/usb*", RUN+="${pkgs.systemd}/bin/systemd-run --no-block --collect --unit=btproxy-rebind-%k ${rebindScript} %k"
     '';
   };
