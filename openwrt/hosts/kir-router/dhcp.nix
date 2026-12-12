@@ -122,6 +122,13 @@
       ip = "192.168.1.10";
     };
   }
+  {
+    type = "domain";
+    options = {
+      name = "unraid.lan";
+      ip = "192.168.1.10";
+    };
+  }
   (uci.mkHost {
     name = "dlight";
     dns = 1;
