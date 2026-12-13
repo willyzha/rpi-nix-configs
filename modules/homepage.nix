@@ -186,11 +186,6 @@ let
             href: http://192.168.1.14:7474
             siteMonitor: http://192.168.1.14:7474
             description: Release automation
-        - SmartThings Bridge:
-            icon: mdi-home-automation
-            href: http://192.168.1.14:8765/
-            siteMonitor: http://192.168.1.14:8765/health
-            description: SmartThings MQTT bridge & cookie UI
         - 3x-ui:
             icon: mdi-shield-lock
             href: "{{HOMEPAGE_VAR_XUI_URL}}"
@@ -220,6 +215,11 @@ let
             href: http://192.168.1.15:8124
             siteMonitor: http://192.168.1.15:8124
             description: Remote Ottawa smart home hub
+        - SmartThings Bridge:
+            icon: mdi-home-automation
+            href: http://192.168.1.15:8765/
+            siteMonitor: http://192.168.1.15:8765/health
+            description: SmartThings MQTT bridge & sign-in UI
         - Tailscale (Pixel 9 Pro):
             icon: tailscale.png
             siteMonitor: http://192.168.1.15:9199/unit/tailscaled

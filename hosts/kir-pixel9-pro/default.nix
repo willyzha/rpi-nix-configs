@@ -184,6 +184,27 @@
         "--log-opt=max-file=2"
       ];
     };
+
+    smartthings-mqtt-bridge = {
+      image = "ghcr.io/willyzha/smartthings-mqtt-bridge:latest";
+      autoStart = true;
+      log-driver = "json-file";
+      ports = [ "8765:8765" ];
+      environment = {
+        TZ = "America/Los_Angeles";
+        MQTT_HOST = "192.168.1.9";
+        MQTT_PORT = "1883";
+        MQTT_TOPIC_PREFIX = "smartthings";
+        MQTT_DISCOVERY_PREFIX = "homeassistant";
+      };
+      volumes = [
+        "/mnt/persist/nixos/persist/docker/smartthings-mqtt-bridge:/app/data"
+      ];
+      extraOptions = [
+        "--log-opt=max-size=5m"
+        "--log-opt=max-file=2"
+      ];
+    };
   };
 
   # Weekly automated updates for public-facing Home Assistant containers (after 03:30/03:40 backups)

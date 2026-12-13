@@ -77,9 +77,9 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
         ;;
       kir-s26-ultra|s26-ultra|podroid)
         check_secret "/persist/secrets/homepage.env" "Homepage Secret Vars"
-        check_secret "/persist/docker/smartthings-mqtt-bridge/storage_state.json" "SmartThings Bridge Session"
         ;;
       kir-pixel9-pro|pixel9-pro)
+        check_secret "/persist/docker/smartthings-mqtt-bridge/storage_state.json" "SmartThings Bridge Session"
         echo "  (Uses /persist/docker/{homeassistant,homeassistant-ottawa} appdata)"
         ;;
     esac
@@ -230,11 +230,11 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
       ;;
     kir-s26-ultra|s26-ultra|podroid)
       prompt_file "/persist/secrets/homepage.env" "Homepage Secret Vars" "HOMEPAGE_VAR_XUI_URL=http://192.168.1.14:25482/\nHOMEPAGE_VAR_DOMAIN=example.com\n"
-      echo "  [i] Container appdata lives directly under /persist/docker/{autobrr,3x-ui,smartthings-mqtt-bridge}."
-      echo "  [i] Place SmartThings storage_state.json at /persist/docker/smartthings-mqtt-bridge/storage_state.json."
+      echo "  [i] Container appdata lives directly under /persist/docker/{autobrr,3x-ui}."
       ;;
     kir-pixel9-pro|pixel9-pro)
-      echo "  [i] Container appdata lives directly under /persist/docker/{homeassistant,homeassistant-ottawa}."
+      echo "  [i] Container appdata lives directly under /persist/docker/{homeassistant,homeassistant-ottawa,smartthings-mqtt-bridge}."
+      echo "  [i] Place SmartThings storage_state.json at /persist/docker/smartthings-mqtt-bridge/storage_state.json."
       ;;
     *)
       echo "No specific secrets configured for unknown node: $HOST"
