@@ -15,6 +15,7 @@
     ../../modules/unraid-wol-proxy.nix
     ../../modules/btproxy.nix
     ../../modules/container-auto-update.nix
+    ../../modules/peer-crashlog.nix
   ];
 
   networking = {
@@ -142,6 +143,13 @@
     name = "btproxy-kir-pi-secondary";
     friendlyName = "Kirkland Secondary BT Proxy";
     mdnsInterface = "eth0";
+  };
+
+  # 6. Bidirectional UDP crash-log capture with kir-pi-primary (zero SD wear when healthy)
+  services.peer-crashlog = {
+    enable = true;
+    peerHost = "192.168.1.11";
+    peerName = "kir-pi-primary";
   };
 
   # ---------------------------------------------------------------------------

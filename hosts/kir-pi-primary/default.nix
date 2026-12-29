@@ -18,6 +18,7 @@
     ../../modules/dlight-relay.nix
     ../../modules/adb-phone-manager.nix
     ../../modules/container-auto-update.nix
+    ../../modules/peer-crashlog.nix
   ];
 
   networking = {
@@ -189,6 +190,13 @@
 
   # USB ADB Server, Battery Telemetry & Wi-Fi Watchdog for attached Pixel/S26 Ultra
   services.adb-phone-manager.enable = true;
+
+  # Bidirectional UDP crash-log capture with kir-pi-secondary (zero SD wear when healthy)
+  services.peer-crashlog = {
+    enable = true;
+    peerHost = "192.168.1.12";
+    peerName = "kir-pi-secondary";
+  };
 
   # Weekly automated update for public-facing SWAG reverse proxy (runs after kir-pi-secondary succeeds)
   services.container-auto-update = {
