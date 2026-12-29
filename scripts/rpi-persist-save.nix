@@ -30,6 +30,7 @@ pkgs.writeShellScriptBin "rpi-persist-save" ''
     "docker/swag/logrotate"
     "var/lib/tailscale"
     "var/cache/restic"
+    "var/cache/iphone-backup"
     "docker/ha-matter-hub"
     "docker/roomassistant/config"
     "docker/nut_server/upswake"
@@ -93,6 +94,9 @@ pkgs.writeShellScriptBin "rpi-persist-save" ''
         ;;
       restic-cache|cache)
         echo "var/cache/restic"
+        ;;
+      iphone-backup)
+        echo "var/cache/iphone-backup"
         ;;
       wyze-bridge)
         echo "secrets/wyze-bridge.env"

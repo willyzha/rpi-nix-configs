@@ -13,6 +13,7 @@
     ../../modules/mosquitto.nix
     ../../modules/health-endpoint.nix
     ../../modules/unraid-wol-proxy.nix
+    ../../modules/iphone-backup-coordinator.nix
     ../../modules/btproxy.nix
     ../../modules/container-auto-update.nix
     ../../modules/peer-crashlog.nix
@@ -134,8 +135,9 @@
     port = 7007;
   };
 
-  # 4. Automatic Unraid Wake-on-LAN Proxy (HA standby)
+  # 4. Automatic Unraid Wake-on-LAN Proxy & iPhone Backup Coordinator (HA standby)
   services.unraid-wol-proxy.enable = true;
+  services.iphone-backup-coordinator.enable = true;
 
   # 5. ESPHome Bluetooth Proxy (USB TP-Link UB500 dongle -> Home Assistant)
   services.btproxy = {

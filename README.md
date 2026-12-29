@@ -14,6 +14,7 @@ Declarative NixOS and OpenWrt configurations across Raspberry Pi nodes (built wi
   - [**Eclipse Mosquitto**](https://mosquitto.org/): Native HA MQTT Broker in RAM `tmpfs` (Port `1883`, accessible via Keepalived VIP `192.168.1.9:1883`).
   - [**NUT Server**](https://networkupstools.org/): Network UPS Tools daemon for CyberPower PR1500LCDRT2U battery backup (Port `3493`).
   - [**Unraid WoL Proxy**](modules/unraid-wol-proxy.nix): Wake-on-LAN HTTP proxy (Port `9198`) invoked by SWAG `@wake_unraid` plus `02:00` daily `unraid-nightly-wake.timer` for Unraid overnight maintenance.
+  - [**iPhone Backup Coordinator**](modules/iphone-backup-coordinator.nix): Native VIP-gated HA scheduler (`MemoryMax = 32M`, Port `9197`, zero SD wear) polling local `eth0` iOS device presence, piggybacking on awake Unraid (`24h`) or triggering WoL (`72h`) to run encrypted backups on `iphone-backup-worker`.
   - [**dLight Relay**](modules/dlight-relay.nix): Lightweight TCP relay (`192.168.1.11` -> Bedroom dLight) for `kir-pixel9-pro` Home Assistant across Podroid NAT.
   - [**HomeKit mDNS Relay**](modules/mdns-relay.nix): Multicast UDP relay hub (Port `5354`) bridging HomeKit `_hap._tcp` advertisements between Kirkland LAN and `kir-pixel9-pro`.
   - [**Health Endpoint**](modules/health-endpoint.nix): Node & systemd unit HTTP health API (Port `9199`).
@@ -33,6 +34,7 @@ Declarative NixOS and OpenWrt configurations across Raspberry Pi nodes (built wi
   - [**Keepalived**](https://www.keepalived.org/): VRRP non-preemptive sticky failover (`priority 100`, VMAC `vrrp.51`, VIP `192.168.1.9`) monitoring reverse proxy and MQTT broker health.
   - [**Eclipse Mosquitto**](https://mosquitto.org/): Native HA failover MQTT Broker in RAM `tmpfs` (Port `1883`, accessible via Keepalived VIP `192.168.1.9:1883`).
   - [**Unraid WoL Proxy**](modules/unraid-wol-proxy.nix): High-availability standby Wake-on-LAN HTTP proxy (Port `9198`).
+  - [**iPhone Backup Coordinator**](modules/iphone-backup-coordinator.nix): High-availability standby iOS backup coordinator (Port `9197`, active only when holding Keepalived VIP `192.168.1.9`).
   - [**Bluetooth Proxy (ESPHome)**](modules/btproxy.nix): Native BLE proxy over USB UB500 adapter exposing SwitchBot locks and Bluetooth sensors to Home Assistant (Port `6053`).
   - [**Health Endpoint**](modules/health-endpoint.nix): Node & systemd unit HTTP health API (Port `9199`).
   - [**Cloudflare Dynamic DNS**](https://github.com/skud/cloudflare-dyndns): Redundant high-availability DDNS updater mirroring primary node with staggered check timers and zero SD wear.
@@ -126,11 +128,12 @@ This setup prevents wear while preserving convenience:
 3. **OverlayFS on `/persist` with Zero Accidental SD Writes**: The `/persist` mount is backed by an OverlayFS. Runtime writes (logs, temporary container files, accidental writes) are absorbed into volatile RAM (`tmpfs`). Only explicit commits via `rpi-persist-save` (or built-in setup wizards) write to the physical SD card (`/persist-raw`).
 4. **Automated First-Boot Persistence**: The `PERSIST` partition is automatically created, formatted, and initialized on first boot, filling the remaining capacity of the SD card.
 5. **`rpi-rebuild` command**: Built-in helper that auto-detects the host, checks network and disk space, allocates temporary 2GB swap on `/persist-raw`, reclaims RAM by stopping heavy services, executes `nixos-rebuild`, restores read-only mounts, and reboots cleanly (with automatic rollback on failure).
-6. **`rpi-persist-save` command**: Built-in helper to commit modified files/directories from the `/persist` overlay down to physical SD card storage (`/persist-raw`). Detects identical contents to prevent unnecessary flash writes.
+6. **`rpi-persist-save` command**: Built-in helper to commit modified files/directories from the `/persist` overlay down to physical SD card storage (`/persist-raw`). Detects identical contents to prevent unnecessary flash writes (supports aliases such as `secrets`, `tailscale`, `certs`, and `iphone-backup`).
 7. **`rpi-check-update` command**: Built-in helper that checks if the running system is in sync with the latest GitHub commit in ~0.3s via the Git wire protocol.
 8. **`rpi-vrrp-status` command**: Built-in helper that queries local network interfaces to report whether the node is `MASTER` or `BACKUP` for Keepalived.
 9. **`rpi-services-status` command**: Built-in helper that verifies the health of all cluster services (`keepalived`, `adguardhome`, `docker`, `docker-swag`, `rpi-mqtt-monitor`, `upsd`, `tailscaled`).
 10. **`rpi-add-ssh-key` command**: Built-in helper to install private authorized SSH keys locally on the device (in `/persist/etc/ssh/authorized_keys.d/`) without committing them to Git or GitHub. Auto-commits to physical SD card.
+11. **`rpi-set-iphone-backup` command**: Interactive or argument-driven wizard (`sudo rpi-set-iphone-backup [DEVICES] [WORKER_TOKEN] [DISCORD_WEBHOOK]`) configuring `/persist/secrets/iphone-backup.env` (`DEVICES`, `WORKER_URL`, `WORKER_AUTH_TOKEN`, `COORDINATOR_AUTH_TOKEN`, `DISCORD_WEBHOOK_URL`), persisting via `rpi-persist-save`, and restarting `iphone-backup-coordinator`.
 
 ---
 

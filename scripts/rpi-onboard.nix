@@ -62,6 +62,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
         check_secret "/persist/secrets/cloudflare.env" "Cloudflare DDNS Config"
         check_secret "/persist/secrets/espresense-tracker.env" "ESPresense Tracker"
         check_secret "/persist/secrets/unraid-wol.env" "Unraid WoL Proxy"
+        check_secret "/persist/secrets/iphone-backup.env" "iPhone Backup Coordinator"
         ;;
       kir-pi-secondary|pi-secondary)
         check_secret "/persist/secrets/keepalived-auth.conf" "Keepalived VRRP Auth"
@@ -69,6 +70,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
         check_secret "/persist/secrets/wireguard/private.key" "WireGuard Server Key"
         check_secret "/persist/secrets/matter-hub.env" "Matter Hub Config"
         check_secret "/persist/secrets/unraid-wol.env" "Unraid WoL Proxy"
+        check_secret "/persist/secrets/iphone-backup.env" "iPhone Backup Coordinator"
         ;;
       ott-pi-primary|ott-pi|pi-remote)
         check_secret "/persist/secrets/wg0.conf" "WireGuard Client Config"
@@ -207,6 +209,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
       run_wizard "/persist/secrets/cloudflare.env" "rpi-set-cloudflare" "Cloudflare Dynamic DNS Setup"
       prompt_file "/persist/secrets/espresense-tracker.env" "ESPresense Tracker Config" "MQTT_HOST=192.168.1.9\nMQTT_PORT=1883\nMQTT_USER=\nMQTT_PASSWORD=\nDEVICES=\n"
       prompt_file "/persist/secrets/unraid-wol.env" "Unraid Wake-on-LAN Config" "UNRAID_IP=192.168.1.10\nUNRAID_MAC=\n"
+      run_wizard "/persist/secrets/iphone-backup.env" "rpi-set-iphone-backup" "iPhone Backup Coordinator Setup"
       ;;
     kir-pi-secondary|pi-secondary)
       run_wizard "/persist/secrets/keepalived-auth.conf" "rpi-set-keepalived-auth" "Keepalived VRRP Authentication"
@@ -222,6 +225,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
       fi
       run_wizard "/persist/secrets/matter-hub.env" "rpi-set-matter-hub" "Home Assistant Matter Hub Setup"
       prompt_file "/persist/secrets/unraid-wol.env" "Unraid Wake-on-LAN Config" "UNRAID_IP=192.168.1.10\nUNRAID_MAC=\n"
+      run_wizard "/persist/secrets/iphone-backup.env" "rpi-set-iphone-backup" "iPhone Backup Coordinator Setup"
       ;;
     ott-pi-primary|ott-pi|pi-remote)
       prompt_file "/persist/secrets/wg0.conf" "WireGuard Full Client Config" "[Interface]\nPrivateKey = ...\nAddress = ...\n\n[Peer]\nPublicKey = ...\nEndpoint = ...\nAllowedIPs = 0.0.0.0/0\n"
@@ -261,7 +265,7 @@ pkgs.writeShellScriptBin "rpi-onboard" ''
 
   echo "Restarting services with newly configured credentials..."
   systemctl reset-failed || true
-  for svc in rpi-mqtt-monitor mosquitto wg-quick-wg0 wireguard-wg0 keepalived upsdrv upsd espresense-tracker unraid-wol-proxy cloudflare-dyndns; do
+  for svc in rpi-mqtt-monitor mosquitto wg-quick-wg0 wireguard-wg0 keepalived upsdrv upsd espresense-tracker unraid-wol-proxy iphone-backup-coordinator cloudflare-dyndns; do
     if systemctl list-unit-files "$svc.service" &>/dev/null; then
       systemctl restart "$svc.service" 2>/dev/null || true
     fi
