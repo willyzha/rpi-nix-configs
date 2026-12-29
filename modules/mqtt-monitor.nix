@@ -62,6 +62,21 @@ let
     PUB_CMD=(${pkgs.mosquitto}/bin/mosquitto_pub -h "$MQTT_HOST" -p "$PORT" ''${AUTH_ARGS[@]+"''${AUTH_ARGS[@]}"})
 
     # 1. Publish Home Assistant MQTT Discovery configuration (retained)
+    get_rpi_volt_alarm_path() {
+      local name_file
+      for name_file in /sys/class/hwmon/hwmon*/name; do
+        [ -r "$name_file" ] || continue
+        if [ "$(cat "$name_file" 2>/dev/null || true)" = "rpi_volt" ]; then
+          local alarm_file="''${name_file%/name}/in0_lcrit_alarm"
+          if [ -r "$alarm_file" ]; then
+            echo "$alarm_file"
+            return 0
+          fi
+        fi
+      done
+      return 0
+    }
+
     publish_discovery() {
       local component="$1"
       local object_id="$2"
@@ -181,6 +196,26 @@ EOF
   "unit_of_measurement": "°C",
   "device_class": "temperature",
   "state_class": "measurement",
+  "availability_topic": "${availTopic}",
+  "expire_after": 180,
+  "device": $DEVICE_JSON
+}
+EOF
+)"
+      fi
+
+      # Undervoltage Diagnostic Binary Sensor (Raspberry Pi rpi_volt hwmon)
+      if [ -n "$(get_rpi_volt_alarm_path)" ]; then
+        publish_discovery "binary_sensor" "undervoltage" "$(cat <<EOF
+{
+  "name": "Undervoltage",
+  "unique_id": "${nodeId}_undervoltage",
+  "state_topic": "${stateTopic}",
+  "value_template": "{{ 'ON' if value_json.undervoltage else 'OFF' }}",
+  "payload_on": "ON",
+  "payload_off": "OFF",
+  "device_class": "problem",
+  "entity_category": "diagnostic",
   "availability_topic": "${availTopic}",
   "expire_after": 180,
   "device": $DEVICE_JSON
@@ -503,6 +538,14 @@ EOF
         CPU_TEMP="null"
       fi
 
+      # Undervoltage alarm (Raspberry Pi rpi_volt hwmon)
+      RPI_VOLT_PATH=$(get_rpi_volt_alarm_path)
+      if [ -n "$RPI_VOLT_PATH" ] && [ "$(cat "$RPI_VOLT_PATH" 2>/dev/null || echo 0)" = "1" ]; then
+        UNDERVOLTAGE="true"
+      else
+        UNDERVOLTAGE="false"
+      fi
+
       # Boot timestamp (ISO 8601 UTC)
       UPTIME_SEC=$(awk '{print int($1)}' /proc/uptime)
       if is_clock_synced; then
@@ -552,6 +595,7 @@ EOF
         --arg mem_used "$MEM_USED_MB" \
         --arg mem_total "$MEM_TOTAL_MB" \
         --arg temp "$CPU_TEMP" \
+        --argjson undervoltage "$UNDERVOLTAGE" \
         --arg uptime "$UPTIME_SEC" \
         --arg boot "$LAST_BOOT" \
         --arg backup "$LAST_BACKUP" \
@@ -567,6 +611,7 @@ EOF
           memory_used_mb: ($mem_used | tonumber),
           memory_total_mb: ($mem_total | tonumber),
           cpu_temperature: (if $temp == "null" then null else ($temp | tonumber) end),
+          undervoltage: $undervoltage,
           uptime_seconds: ($uptime | tonumber),
           last_boot: (if $boot == "null" then null else $boot end),
           last_backup: (if $backup == "null" then null else $backup end),

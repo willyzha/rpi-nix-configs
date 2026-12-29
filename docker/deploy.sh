@@ -210,7 +210,7 @@ if [ -z "$TARGET_PORT" ]; then
 fi
 
 SSH_CTL_PATH="/tmp/ssh-%r@%h:%p"
-SSH_OPTS="-p ${TARGET_PORT} -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/tmp/known_hosts -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=10 -o TCPKeepAlive=yes -o ControlMaster=auto -o ControlPath=${SSH_CTL_PATH} -o ControlPersist=60"
+SSH_OPTS="-F /dev/null -p ${TARGET_PORT} -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/tmp/known_hosts -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=10 -o TCPKeepAlive=yes -o ControlMaster=auto -o ControlPath=${SSH_CTL_PATH} -o ControlPersist=60"
 
 KEY_OPTS=""
 FOUND_KEYS=()
@@ -543,14 +543,19 @@ echo -e "  Host build finished in ${BOLD}${BUILD_DURATION}s${NC}: $TOPLEVEL"
 
 # ------------------------------------------------------------------------------
 # SD Card Zero-Wear Protection: Remount target / and /boot/firmware RW
-# Set cleanup trap to ensure target is ALWAYS restored to Read-Only on exit/error
+# Set cleanup trap to ensure target is ALWAYS restored to Read-Only and watchdog re-armed on exit/error
 # ------------------------------------------------------------------------------
 TARGET_REMOUNTED_RW=false
+TARGET_WATCHDOG_PAUSED=false
 cleanup() {
   local EXIT_CODE=$?
   if [ "$TARGET_REMOUNTED_RW" = "true" ]; then
     echo -e "\n${YELLOW}==> [Trap] Restoring ${TARGET_IP} partitions to Read-Only...${NC}"
     ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "sync; mount -o remount,ro /boot/firmware 2>/dev/null || true; mount -o remount,ro / 2>/dev/null || true" 2>/dev/null || true
+  fi
+  if [ "$TARGET_WATCHDOG_PAUSED" = "true" ]; then
+    echo -e "${YELLOW}==> [Trap] Restoring runtime hardware watchdog & dirty limits on ${TARGET_IP}...${NC}"
+    ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "rm -f /run/systemd/system.conf.d/99-deploy-watchdog.conf && systemctl daemon-reload && sysctl -w vm.dirty_background_bytes=16777216 vm.dirty_bytes=33554432 >/dev/null 2>&1 || true" 2>/dev/null || true
   fi
   ssh $SSH_OPTS -O exit "${TARGET_USER}@${TARGET_IP}" 2>/dev/null || true
   exit $EXIT_CODE
@@ -573,8 +578,12 @@ echo -e "\n${GREEN}==> Step 4/5: Transferring closure deltas to ${TARGET_IP} via
 COPY_START=$(date +%s)
 
 if [ "${IS_CONTAINER:-false}" != "true" ]; then
-  # Throttle dirty page buffering on target so slow SD card I/O flushes in small increments without stalling the 14s watchdog
-  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "sysctl -w vm.dirty_background_bytes=16777216 vm.dirty_bytes=33554432 >/dev/null 2>&1 || true"
+  # Temporarily pause runtime hardware watchdog via RAM-only /run drop-in so heavy SD metadata writes
+  # (nix copy / switch / GC) cannot trigger a false-positive 14s BCM2835 watchdog reset.
+  # Persists across switch-to-configuration's systemd reload; auto-removed in Step 5 & cleanup trap.
+  echo -e "  Pausing runtime hardware watchdog & tightening SD dirty limits during deploy..."
+  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "mkdir -p /run/systemd/system.conf.d && printf '[Manager]\nRuntimeWatchdogSec=0\n' > /run/systemd/system.conf.d/99-deploy-watchdog.conf && systemctl daemon-reload && sysctl -w vm.dirty_background_bytes=4194304 vm.dirty_bytes=16777216 >/dev/null 2>&1 || true"
+  TARGET_WATCHDOG_PAUSED=true
 fi
 
 # Use nix copy over SSH (exports NIX_SSHOPTS so all discovered keys and options are used)
@@ -604,7 +613,7 @@ fi
 # Automated garbage collection: prune historical generations to keep only latest 3 while root is RW
 if [[ "$ACTION" == "switch" || "$ACTION" == "boot" ]]; then
   echo -e "\n${GREEN}==> Pruning historical generations (retaining latest 3) and collecting garbage...${NC}"
-  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "find /nix/var/nix/gcroots/auto -xtype l -delete 2>/dev/null || true; nix-env -p /nix/var/nix/profiles/system --delete-generations +3 2>/dev/null || true; nix-collect-garbage 2>&1 | tail -n 5 || true; docker image prune -f 2>/dev/null || true"
+  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "find /nix/var/nix/gcroots/auto -xtype l -delete 2>/dev/null || true; nix-env -p /nix/var/nix/profiles/system --delete-generations +3 2>/dev/null || true; if command -v ionice >/dev/null 2>&1; then nice -n 19 ionice -c 3 nix-collect-garbage 2>&1 | tail -n 5 || true; else nice -n 19 nix-collect-garbage 2>&1 | tail -n 5 || true; fi; docker image prune -f 2>/dev/null || true"
 fi
 
 if [ "${IS_CONTAINER:-false}" != "true" ]; then
@@ -616,6 +625,13 @@ if [ "${IS_CONTAINER:-false}" != "true" ]; then
   ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "sync && mount -o remount,ro /boot/firmware 2>/dev/null || true; mount -o remount,ro / 2>/dev/null || true"
   TARGET_REMOUNTED_RW=false
   echo -e "  Root and firmware partitions restored to Read-Only."
+
+  # Re-arm runtime hardware watchdog and restore normal SD dirty limits
+  if [ "$TARGET_WATCHDOG_PAUSED" = "true" ]; then
+    echo -e "  Re-arming runtime hardware watchdog & restoring normal SD dirty limits..."
+    ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "rm -f /run/systemd/system.conf.d/99-deploy-watchdog.conf && systemctl daemon-reload && sysctl -w vm.dirty_background_bytes=16777216 vm.dirty_bytes=33554432 >/dev/null 2>&1 || true"
+    TARGET_WATCHDOG_PAUSED=false
+  fi
 fi
 
 TOTAL_DURATION=$(( $(date +%s) - START_TIME ))
