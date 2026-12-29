@@ -124,14 +124,77 @@ EOF
     sed -i 's/fastcgi_pass 127\.0\.0\.1:9000;/return 404; # disabled PHP-FPM for security/g' "$SITE_CONF"
   fi
 
-  # 6. Ensure logrotate stub files exist (required by Docker volume mounts to prevent exit status 125)
+  # 6. Ensure logrotate configs exist (required by Docker volume mounts and tmpfs RAM log cap)
   LOGROTATE_DIR="/persist/docker/swag/logrotate"
   mkdir -p "$LOGROTATE_DIR/logrotate.d"
-  touch "$LOGROTATE_DIR/logrotate.conf" \
-        "$LOGROTATE_DIR/logrotate.d/fail2ban" \
-        "$LOGROTATE_DIR/logrotate.d/lerotate" \
-        "$LOGROTATE_DIR/logrotate.d/nginx" \
-        "$LOGROTATE_DIR/logrotate.d/php-fpm"
+  if [ ! -s "$LOGROTATE_DIR/logrotate.conf" ]; then
+    cat <<'EOF' > "$LOGROTATE_DIR/logrotate.conf"
+daily
+rotate 3
+maxsize 2M
+compress
+missingok
+notifempty
+
+include /etc/logrotate.d
+EOF
+    chmod 644 "$LOGROTATE_DIR/logrotate.conf"
+  fi
+  if [ ! -s "$LOGROTATE_DIR/logrotate.d/nginx" ]; then
+    cat <<'EOF' > "$LOGROTATE_DIR/logrotate.d/nginx"
+/config/log/nginx/*.log {
+    su abc abc
+    daily
+    rotate 3
+    maxsize 2M
+    missingok
+    notifempty
+    compress
+    create 0644 abc abc
+    sharedscripts
+    postrotate
+        [ -s /run/nginx.pid ] && kill -USR1 "$(cat /run/nginx.pid)" || true
+    endscript
+}
+EOF
+    chmod 644 "$LOGROTATE_DIR/logrotate.d/nginx"
+  fi
+  if [ ! -s "$LOGROTATE_DIR/logrotate.d/php-fpm" ]; then
+    cat <<'EOF' > "$LOGROTATE_DIR/logrotate.d/php-fpm"
+/config/log/php/*.log {
+    su abc abc
+    daily
+    rotate 2
+    maxsize 1M
+    missingok
+    notifempty
+    compress
+    copytruncate
+}
+EOF
+    chmod 644 "$LOGROTATE_DIR/logrotate.d/php-fpm"
+  fi
+  if [ ! -s "$LOGROTATE_DIR/logrotate.d/lerotate" ]; then
+    cat <<'EOF' > "$LOGROTATE_DIR/logrotate.d/lerotate"
+/config/log/letsencrypt/*.log {
+    su abc abc
+    daily
+    rotate 2
+    maxsize 1M
+    missingok
+    notifempty
+    compress
+    copytruncate
+}
+EOF
+    chmod 644 "$LOGROTATE_DIR/logrotate.d/lerotate"
+  fi
+  if [ ! -s "$LOGROTATE_DIR/logrotate.d/fail2ban" ]; then
+    cat <<'EOF' > "$LOGROTATE_DIR/logrotate.d/fail2ban"
+# fail2ban disabled (DISABLE_F2B=true)
+EOF
+    chmod 644 "$LOGROTATE_DIR/logrotate.d/fail2ban"
+  fi
 
   echo
   echo "==> SWAG credentials, hardened Nginx configs, and volume stubs successfully created in /persist."

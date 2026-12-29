@@ -424,12 +424,73 @@ EOF
               "$TMP_PERSIST/docker/roomassistant/config" \
               "$TMP_PERSIST/home/pi"
 
-            if [ ! -f "$TMP_PERSIST/docker/swag/logrotate/logrotate.conf" ]; then
-              touch "$TMP_PERSIST/docker/swag/logrotate/logrotate.conf" \
-                    "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/fail2ban" \
-                    "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/lerotate" \
-                    "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/nginx" \
-                    "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/php-fpm"
+            if [ ! -s "$TMP_PERSIST/docker/swag/logrotate/logrotate.conf" ]; then
+              cat <<'EOF' > "$TMP_PERSIST/docker/swag/logrotate/logrotate.conf"
+daily
+rotate 3
+maxsize 2M
+compress
+missingok
+notifempty
+
+include /etc/logrotate.d
+EOF
+              chmod 644 "$TMP_PERSIST/docker/swag/logrotate/logrotate.conf"
+            fi
+            if [ ! -s "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/nginx" ]; then
+              cat <<'EOF' > "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/nginx"
+/config/log/nginx/*.log {
+    su abc abc
+    daily
+    rotate 3
+    maxsize 2M
+    missingok
+    notifempty
+    compress
+    create 0644 abc abc
+    sharedscripts
+    postrotate
+        [ -s /run/nginx.pid ] && kill -USR1 "$(cat /run/nginx.pid)" || true
+    endscript
+}
+EOF
+              chmod 644 "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/nginx"
+            fi
+            if [ ! -s "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/php-fpm" ]; then
+              cat <<'EOF' > "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/php-fpm"
+/config/log/php/*.log {
+    su abc abc
+    daily
+    rotate 2
+    maxsize 1M
+    missingok
+    notifempty
+    compress
+    copytruncate
+}
+EOF
+              chmod 644 "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/php-fpm"
+            fi
+            if [ ! -s "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/lerotate" ]; then
+              cat <<'EOF' > "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/lerotate"
+/config/log/letsencrypt/*.log {
+    su abc abc
+    daily
+    rotate 2
+    maxsize 1M
+    missingok
+    notifempty
+    compress
+    copytruncate
+}
+EOF
+              chmod 644 "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/lerotate"
+            fi
+            if [ ! -s "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/fail2ban" ]; then
+              cat <<'EOF' > "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/fail2ban"
+# fail2ban disabled (DISABLE_F2B=true)
+EOF
+              chmod 644 "$TMP_PERSIST/docker/swag/logrotate/logrotate.d/fail2ban"
             fi
 
             if [ -d "$TMP_PERSIST/docker/nut_server/upswake/upswake-config.yaml" ]; then
