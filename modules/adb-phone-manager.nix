@@ -87,7 +87,7 @@ let
     def mqtt_publish(mqtt_cfg, topic, payload, retain=False):
         host = mqtt_cfg.get("MQTT_HOST", "").strip()
         if not host:
-            return
+            return False
         port = mqtt_cfg.get("MQTT_PORT", "").strip() or "1883"
         cmd = [MOSQUITTO_PUB, "-h", host, "-p", port]
         user = mqtt_cfg.get("MQTT_USER", "").strip()
@@ -102,6 +102,8 @@ let
         res = run(cmd, timeout=10)
         if res.returncode != 0:
             print(f"WARN: mosquitto_pub failed for {topic}: {res.stderr.strip()}", file=sys.stderr)
+            return False
+        return True
 
 
     def identify_phone(serial):
@@ -262,12 +264,16 @@ let
             ),
         ]
 
-        marker = Path(f"/run/adb-discovery-v2-{host_name}")
-        if not marker.exists():
-            for comp, obj_id, payload in discovery_defs:
-                topic = f"homeassistant/{comp}/{node_id}/{obj_id}/config"
-                mqtt_publish(mqtt_cfg, topic, json.dumps(payload), retain=True)
-            marker.write_text("1", encoding="utf-8")
+        # Always re-publish retained discovery configs on every run so broker restarts
+        # or Keepalived VIP failovers self-heal automatically (no stale /run marker).
+        for comp, obj_id, payload in discovery_defs:
+            topic = f"homeassistant/{comp}/{node_id}/{obj_id}/config"
+            if not mqtt_publish(mqtt_cfg, topic, json.dumps(payload), retain=True):
+                return
+
+        # Give Home Assistant a moment to subscribe after a broker wipe/failover
+        # before sending the non-retained state payload.
+        time.sleep(1)
 
         state_payload = {
             "level": batt["level"],
