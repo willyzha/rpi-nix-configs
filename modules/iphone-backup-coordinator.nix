@@ -9,7 +9,7 @@ let
 in
 {
   options.services.iphone-backup-coordinator = {
-    enable = lib.mkEnableOption "HA iPhone/iPad backup coordinator";
+    enable = lib.mkEnableOption "HA iOS Backup Vault coordinator";
 
     port = lib.mkOption {
       type = lib.types.port;
@@ -44,7 +44,7 @@ in
     workerUrl = lib.mkOption {
       type = lib.types.str;
       default = "http://192.168.1.10:9872";
-      description = "Unraid iphone-backup-worker HTTP base URL.";
+      description = "Unraid iOS Backup Vault HTTP base URL.";
     };
 
     timezone = lib.mkOption {
@@ -60,7 +60,7 @@ in
     ];
 
     systemd.services.iphone-backup-coordinator = {
-      description = "HA Encrypted iPhone Backup Coordinator";
+      description = "HA Encrypted iOS Backup Vault Coordinator";
       after = [ "network-online.target" "persist.mount" ];
       wants = [ "network-online.target" "persist.mount" ];
       wantedBy = [ "multi-user.target" ];

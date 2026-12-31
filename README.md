@@ -14,7 +14,7 @@ Declarative NixOS and OpenWrt configurations across Raspberry Pi nodes (built wi
   - [**Eclipse Mosquitto**](https://mosquitto.org/): Native HA MQTT Broker in RAM `tmpfs` (Port `1883`, accessible via Keepalived VIP `192.168.1.9:1883`).
   - [**NUT Server**](https://networkupstools.org/): Network UPS Tools daemon for CyberPower PR1500LCDRT2U battery backup (Port `3493`).
   - [**Unraid WoL Proxy**](modules/unraid-wol-proxy.nix): Wake-on-LAN HTTP proxy (Port `9198`) invoked by SWAG `@wake_unraid` plus `02:00` daily `unraid-nightly-wake.timer` for Unraid overnight maintenance.
-  - [**iPhone Backup Coordinator**](modules/iphone-backup-coordinator.nix): Native VIP-gated HA scheduler (`MemoryMax = 32M`, Port `9197`, zero SD wear) polling local `eth0` iOS device presence, piggybacking on awake Unraid (`24h`) or triggering WoL (`72h`) to run encrypted backups on `iphone-backup-worker`.
+  - [**iOS Backup Vault Coordinator**](modules/iphone-backup-coordinator.nix): Native VIP-gated HA scheduler (`MemoryMax = 32M`, Port `9197`, zero SD wear) polling local `eth0` iOS device presence, piggybacking on awake Unraid (`24h`) or triggering WoL (`72h`) to run encrypted backups on `iOS Backup Vault` (`ios-backup-vault`).
   - [**dLight Relay**](modules/dlight-relay.nix): Lightweight TCP relay (`192.168.1.11` -> Bedroom dLight) for `kir-pixel9-pro` Home Assistant across Podroid NAT.
   - [**HomeKit mDNS Relay**](modules/mdns-relay.nix): Multicast UDP relay hub (Port `5354`) bridging HomeKit `_hap._tcp` advertisements between Kirkland LAN and `kir-pixel9-pro`.
   - [**Health Endpoint**](modules/health-endpoint.nix): Node & systemd unit HTTP health API (Port `9199`).
@@ -34,7 +34,7 @@ Declarative NixOS and OpenWrt configurations across Raspberry Pi nodes (built wi
   - [**Keepalived**](https://www.keepalived.org/): VRRP non-preemptive sticky failover (`priority 100`, VMAC `vrrp.51`, VIP `192.168.1.9`) monitoring reverse proxy and MQTT broker health.
   - [**Eclipse Mosquitto**](https://mosquitto.org/): Native HA failover MQTT Broker in RAM `tmpfs` (Port `1883`, accessible via Keepalived VIP `192.168.1.9:1883`).
   - [**Unraid WoL Proxy**](modules/unraid-wol-proxy.nix): High-availability standby Wake-on-LAN HTTP proxy (Port `9198`).
-  - [**iPhone Backup Coordinator**](modules/iphone-backup-coordinator.nix): High-availability standby iOS backup coordinator (Port `9197`, active only when holding Keepalived VIP `192.168.1.9`).
+  - [**iOS Backup Vault Coordinator**](modules/iphone-backup-coordinator.nix): High-availability standby iOS Backup Vault coordinator (Port `9197`, active only when holding Keepalived VIP `192.168.1.9`).
   - [**Bluetooth Proxy (ESPHome)**](modules/btproxy.nix): Native BLE proxy over USB UB500 adapter exposing SwitchBot locks and Bluetooth sensors to Home Assistant (Port `6053`).
   - [**Health Endpoint**](modules/health-endpoint.nix): Node & systemd unit HTTP health API (Port `9199`).
   - [**Cloudflare Dynamic DNS**](https://github.com/skud/cloudflare-dyndns): Redundant high-availability DDNS updater mirroring primary node with staggered check timers and zero SD wear.

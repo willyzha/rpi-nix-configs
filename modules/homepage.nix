@@ -119,10 +119,10 @@ let
             icon: mdi-power-standby
             siteMonitor: http://192.168.1.11:9199/unit/unraid-wol-proxy
             description: Auto-Wake Unraid on proxy access
-        - iPhone Backup Coordinator (Primary):
+        - iOS Backup Vault Coordinator (Primary):
             icon: mdi-cellphone-arrow-down
             siteMonitor: http://192.168.1.11:9199/unit/iphone-backup-coordinator
-            description: HA iPhone backup scheduler (VIP 9197)
+            description: HA iOS Backup Vault scheduler (VIP 9197)
         - HomeKit mDNS Relay (LAN):
             icon: mdi-apple
             siteMonitor: http://192.168.1.11:9199/unit/mdns-relay
@@ -179,10 +179,10 @@ let
             icon: mdi-power-standby
             siteMonitor: http://192.168.1.12:9199/unit/unraid-wol-proxy
             description: HA standby Wake-on-LAN proxy
-        - iPhone Backup Coordinator (Secondary):
+        - iOS Backup Vault Coordinator (Secondary):
             icon: mdi-cellphone-arrow-down
             siteMonitor: http://192.168.1.12:9199/unit/iphone-backup-coordinator
-            description: HA standby iPhone backup scheduler
+            description: HA standby iOS Backup Vault scheduler
         - Bluetooth Proxy (ESPHome):
             icon: mdi-bluetooth
             siteMonitor: http://192.168.1.12:9199/unit/btproxy
@@ -263,9 +263,9 @@ let
                 - field: online
                   label: Online
                   format: text
-        - iPhone Backups:
+        - iOS Backup Vault:
             icon: mdi-apple-ios
-            description: Passive encrypted iPhone backup status (never wakes Unraid)
+            description: Passive encrypted iOS Backup Vault status (never wakes Unraid)
             widget:
               type: customapi
               url: http://192.168.1.9:9197/status

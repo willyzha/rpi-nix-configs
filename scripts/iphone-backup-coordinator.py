@@ -400,7 +400,7 @@ def send_discord_alert(webhook_url: str, title: str, message: str) -> bool:
         data=data_bytes,
         headers={
             "Content-Type": "application/json",
-            "User-Agent": "iphone-backup-coordinator/1.0",
+            "User-Agent": "ios-backup-vault-coordinator/1.0",
         },
         method="POST",
     )
@@ -743,7 +743,7 @@ class CoordinatorService:
                 days = round(hours_overdue / 24.0, 1)
                 self._discord_sender(
                     cfg.discord_webhook_url,
-                    f"iPhone Backup Overdue: {name}",
+                    f"iOS Backup Vault Overdue: {name}",
                     f"Device `{name}` has not completed a successful encrypted backup in {days} days.",
                 )
 
@@ -847,7 +847,7 @@ class CoordinatorService:
                 cfg,
                 device_name,
                 "worker_error",
-                "Unraid iphone-backup-worker did not become healthy after wake",
+                "Unraid iOS Backup Vault worker did not become healthy after wake",
             )
             return
 
@@ -983,7 +983,7 @@ class CoordinatorService:
                 hint = "\nAction required: Re-pair the device over USB on Unraid (`iphone-backup pair --name " + device_name + "`)."
             self._discord_sender(
                 cfg.discord_webhook_url,
-                f"iPhone Backup Failed: {device_name} ({error_code})",
+                f"iOS Backup Vault Failed: {device_name} ({error_code})",
                 f"Device: `{device_name}`\nError: `{error_code}`\nDetails: {error_message}{hint}",
             )
 
@@ -1145,7 +1145,7 @@ def main() -> int:
     threading.Thread(target=service.poll_loop, daemon=True).start()
     threading.Thread(target=service.worker_loop, daemon=True).start()
 
-    log(f"iphone-backup-coordinator listening on 0.0.0.0:{cfg.listen_port} (vip={cfg.vip_ip}, node={cfg.node_name})")
+    log(f"iOS Backup Vault coordinator listening on 0.0.0.0:{cfg.listen_port} (vip={cfg.vip_ip}, node={cfg.node_name})")
     try:
         server.serve_forever()
     finally:
