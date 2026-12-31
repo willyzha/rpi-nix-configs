@@ -36,78 +36,12 @@
     ];
   };
 
-  # Hardware Watchdog & Network Self-Heal Watchdog (bare-metal Raspberry Pi hosts only)
-  # BCM2835 WDT has a strict 15-second hardware maximum; 14s gives systemd a 7s ping cadence
-  # while ensuring kernel freezes or hung shutdowns force a hardware reset.
-  # Now safe with lz4 zram + earlyoom + 32MB dirty_bytes cap preventing I/O starvation stalls.
-  systemd.settings.Manager = lib.mkIf (!config.boot.isContainer) {
-    RuntimeWatchdogSec = "14s";
-    RebootWatchdogSec = "14s";
-    KExecWatchdogSec = "14s";
-  };
-
-  # Recover from Pi 3B LAN9514/smsc95xx Ethernet-only lockups where the kernel stays alive
-  # (and keeps pinging /dev/watchdog0) while eth0 stops passing traffic.
-  # Escalation: 90s (3 fails) -> bounce eth0 + restart dhcpcd; 180s (6 fails) -> reboot.
-  systemd.services.network-watchdog = lib.mkIf (!config.boot.isContainer) {
-    description = "Gateway Reachability & Ethernet Self-Heal Watchdog";
-    serviceConfig = {
-      Type = "oneshot";
-      ExecStart = pkgs.writeShellScript "network-watchdog" ''
-        set -euo pipefail
-
-        FAIL_FILE="/run/network-watchdog-fails"
-        GW_FILE="/run/network-watchdog-gw"
-        SOFT_RECOVER_AT=3
-        REBOOT_AT=6
-
-        gw=$(${pkgs.iproute2}/bin/ip -4 route show default dev eth0 2>/dev/null | ${pkgs.gawk}/bin/awk '{print $3; exit}' || true)
-        if [[ -n "$gw" ]]; then
-          echo "$gw" > "$GW_FILE"
-        elif [[ -f "$GW_FILE" ]]; then
-          gw=$(cat "$GW_FILE" 2>/dev/null || true)
-        fi
-
-        if [[ -n "$gw" ]] && ${pkgs.iputils}/bin/ping -c 2 -W 2 -I eth0 "$gw" >/dev/null 2>&1; then
-          prev=$(cat "$FAIL_FILE" 2>/dev/null || echo 0)
-          if [[ "$prev" =~ ^[0-9]+$ ]] && (( prev > 0 )); then
-            echo "network-watchdog: gateway $gw reachable again after $prev failed check(s); counter reset"
-          fi
-          echo 0 > "$FAIL_FILE"
-          exit 0
-        fi
-
-        fails=$(cat "$FAIL_FILE" 2>/dev/null || echo 0)
-        [[ "$fails" =~ ^[0-9]+$ ]] || fails=0
-        fails=$((fails + 1))
-        echo "$fails" > "$FAIL_FILE"
-
-        echo "network-watchdog: gateway ''${gw:-none} unreachable on eth0 (failure $fails/$REBOOT_AT)"
-
-        if (( fails == SOFT_RECOVER_AT )); then
-          echo "network-watchdog: attempting soft recovery (bounce eth0 + restart dhcpcd)"
-          ${pkgs.iproute2}/bin/ip link set eth0 down 2>/dev/null || true
-          sleep 2
-          ${pkgs.iproute2}/bin/ip link set eth0 up 2>/dev/null || true
-          ${pkgs.systemd}/bin/systemctl restart dhcpcd.service 2>/dev/null || true
-        elif (( fails >= REBOOT_AT )); then
-          echo "network-watchdog: eth0 unreachable for $fails consecutive checks; rebooting to recover"
-          rm -f "$FAIL_FILE"
-          exec ${pkgs.systemd}/bin/systemctl reboot --no-block
-        fi
-      '';
-    };
-  };
-
-  systemd.timers.network-watchdog = lib.mkIf (!config.boot.isContainer) {
-    description = "Periodic Gateway Reachability Watchdog Timer";
-    wantedBy = [ "timers.target" ];
-    timerConfig = {
-      OnBootSec = "5min";
-      OnUnitActiveSec = "30s";
-      AccuracySec = "5s";
-      Persistent = false;
-    };
+  # Hardware Watchdog & Auto-Reboot on Kernel Panic
+  # Note: Runtime watchdog pinging is relaxed on Pi 3B to prevent false-positive soft-resets
+  # which hang the BCM2837 bootloader (PMIC/LAN9514 not power-cycled).
+  systemd.settings.Manager = {
+    RebootWatchdogSec = "30s";
+    KExecWatchdogSec = "30s";
   };
 
   zramSwap = {
