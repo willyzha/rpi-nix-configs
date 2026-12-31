@@ -87,20 +87,25 @@ for host in "${TARGET_HOSTS[@]}"; do
   TEST_DIR=$(mktemp -d -t "rpi-test-${host}-XXXXXX")
   
   run_isolated_test() {
-    local orig_persist="/persist"
     local temp_persist="${TEST_DIR}/persist"
-    mkdir -p "${temp_persist}/secrets"
+    local temp_bin="${TEST_DIR}/bin"
+    mkdir -p "${temp_persist}/secrets" "${temp_bin}"
+
+    # Stub rpi-persist-save in isolated test mode so non-root CI runners never
+    # fail on its root check or touch host /persist-raw
+    printf '#!/usr/bin/env bash\nexit 0\n' > "${temp_bin}/rpi-persist-save"
+    chmod +x "${temp_bin}/rpi-persist-save"
 
     export container=docker
     export HOST="$host"
-    export PATH="${toplevel}/sw/bin:${toplevel}/sw/sbin:/bin:/sbin:/usr/bin:/usr/sbin:$PATH"
+    export PATH="${temp_bin}:${toplevel}/sw/bin:${toplevel}/sw/sbin:/bin:/sbin:/usr/bin:/usr/sbin:$PATH"
 
     echo "    [1] Testing NixOS activation script..."
     "${toplevel}/activate" >/dev/null 2>&1 || true
 
     echo "    [2] Running rpi-init-secrets..."
-    # Override /persist location to temp test directory for safe isolated verification
-    sed "s|/persist|${temp_persist}|g" "${toplevel}/sw/bin/rpi-init-secrets" | bash >/dev/null
+    # Override /persist location and bypass root check for safe isolated non-root verification
+    sed -e "s|/persist|${temp_persist}|g" -e 's|\[ "\$EUID" -ne 0 \]|false|g' "${toplevel}/sw/bin/rpi-init-secrets" | bash >/dev/null
 
     echo "    [3] Verifying secret permissions and expected stubs..."
     if [ ! -d "${temp_persist}/secrets" ]; then
@@ -162,7 +167,7 @@ for host in "${TARGET_HOSTS[@]}"; do
     esac
 
     echo "    [4] Running rpi-onboard --check..."
-    sed "s|/persist|${temp_persist}|g" "${toplevel}/sw/bin/rpi-onboard" | bash -s -- --check
+    sed -e "s|/persist|${temp_persist}|g" -e 's|\[ "\$EUID" -ne 0 \]|false|g' "${toplevel}/sw/bin/rpi-onboard" | bash -s -- --check
 
     echo "    [5] Validating custom scripts syntax..."
     for script_path in "${toplevel}/sw/bin"/rpi-*; do
