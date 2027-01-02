@@ -160,20 +160,6 @@ EOF
     else
       echo "  [OK]      /persist/secrets/unraid-wol.env"
     fi
-
-    if [ ! -f /persist/secrets/iphone-backup.env ]; then
-      cat <<'EOF' > /persist/secrets/iphone-backup.env
-DEVICES=
-WORKER_URL=http://192.168.1.10:9872
-WORKER_AUTH_TOKEN=changeme
-COORDINATOR_AUTH_TOKEN=
-DISCORD_WEBHOOK_URL=
-EOF
-      chmod 600 /persist/secrets/iphone-backup.env
-      echo "  [CREATED] /persist/secrets/iphone-backup.env (default stub)"
-    else
-      echo "  [OK]      /persist/secrets/iphone-backup.env"
-    fi
   fi
 
   if [[ "$CURRENT_HOST" =~ ^(ott-pi-primary|ott-pi|pi-remote|kir-pi-primary|pi-primary|kir-pi-secondary|pi-secondary) ]]; then

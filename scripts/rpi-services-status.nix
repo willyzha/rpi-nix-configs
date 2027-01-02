@@ -30,7 +30,6 @@ pkgs.writeShellScriptBin "rpi-services-status" ''
     "tailscale-lan-route-fix"
     "rpi-health-endpoint"
     "unraid-wol-proxy"
-    "iphone-backup-coordinator"
     "mdns-relay"
     "dlight-relay"
     "btproxy"

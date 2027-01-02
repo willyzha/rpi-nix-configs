@@ -143,7 +143,7 @@ for host in "${TARGET_HOSTS[@]}"; do
         fi
         ;;
       kir-pi-primary|pi-primary)
-        for s in swag.env keepalived-auth.conf nut-monuser-password cloudflare.env unraid-wol.env iphone-backup.env; do
+        for s in swag.env keepalived-auth.conf nut-monuser-password cloudflare.env unraid-wol.env; do
           if [ ! -f "${temp_persist}/secrets/$s" ]; then
             echo "    ERROR: Expected Kirkland primary secret ${temp_persist}/secrets/$s is missing!" >&2
             return 1
@@ -151,7 +151,7 @@ for host in "${TARGET_HOSTS[@]}"; do
         done
         ;;
       kir-pi-secondary|pi-secondary)
-        for s in swag.env keepalived-auth.conf wireguard/private.key cloudflare.env matter-hub.env unraid-wol.env iphone-backup.env; do
+        for s in swag.env keepalived-auth.conf wireguard/private.key cloudflare.env matter-hub.env unraid-wol.env; do
           if [ ! -f "${temp_persist}/secrets/$s" ]; then
             echo "    ERROR: Expected Kirkland secondary secret ${temp_persist}/secrets/$s is missing!" >&2
             return 1
@@ -258,7 +258,7 @@ for host in "${TARGET_HOSTS[@]}"; do
       fi
       ;;
     kir-pi-primary|pi-primary)
-      KIR_PRI_UNITS=("adguardhome.service" "keepalived.service" "upsdrv.service" "upsd.service" "docker-swag.service" "docker-upswake.service" "cloudflare-dyndns.service" "docker-dozzle.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service" "iphone-backup-coordinator.service" "adb-server.service" "adb-phone-watchdog.timer" "container-auto-update.timer" "mdns-relay.service" "dlight-relay.service" "espresense-tracker.service")
+      KIR_PRI_UNITS=("adguardhome.service" "keepalived.service" "upsdrv.service" "upsd.service" "docker-swag.service" "docker-upswake.service" "cloudflare-dyndns.service" "docker-dozzle.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service" "adb-server.service" "adb-phone-watchdog.timer" "container-auto-update.timer" "mdns-relay.service" "dlight-relay.service" "espresense-tracker.service")
       for u in "${KIR_PRI_UNITS[@]}"; do
         if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
           echo -e "    ${RED}ERROR: Kirkland primary unit '${u}' not found in ${host} systemd configuration!${NC}" >&2
@@ -267,7 +267,7 @@ for host in "${TARGET_HOSTS[@]}"; do
       done
       ;;
     kir-pi-secondary|pi-secondary)
-      KIR_SEC_UNITS=("adguardhome.service" "keepalived.service" "wireguard-wg0.service" "docker-swag.service" "cloudflare-dyndns.service" "docker-matter-hub.service" "docker-dozzle-agent.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service" "iphone-backup-coordinator.service" "btproxy.service" "container-auto-update.timer")
+      KIR_SEC_UNITS=("adguardhome.service" "keepalived.service" "wireguard-wg0.service" "docker-swag.service" "cloudflare-dyndns.service" "docker-matter-hub.service" "docker-dozzle-agent.service" "mosquitto.service" "rpi-health-endpoint.service" "unraid-wol-proxy.service" "btproxy.service" "container-auto-update.timer")
       for u in "${KIR_SEC_UNITS[@]}"; do
         if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
           echo -e "    ${RED}ERROR: Kirkland secondary unit '${u}' not found in ${host} systemd configuration!${NC}" >&2

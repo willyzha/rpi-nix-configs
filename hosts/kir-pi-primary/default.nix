@@ -14,7 +14,6 @@
     ../../modules/mosquitto.nix
     ../../modules/health-endpoint.nix
     ../../modules/unraid-wol-proxy.nix
-    ../../modules/iphone-backup-coordinator.nix
     ../../modules/mdns-relay.nix
     ../../modules/dlight-relay.nix
     ../../modules/adb-phone-manager.nix
@@ -143,9 +142,8 @@
     ];
   };
 
-  # 7. Automatic Unraid Wake-on-LAN Proxy, iPhone Backup Coordinator, HomeKit mDNS Relay & dLight Relay
+  # 7. Automatic Unraid Wake-on-LAN Proxy, HomeKit mDNS Relay & dLight Relay
   services.unraid-wol-proxy.enable = true;
-  services.iphone-backup-coordinator.enable = true;
   services.mdns-relay = {
     enable = true;
     role = "lan";
