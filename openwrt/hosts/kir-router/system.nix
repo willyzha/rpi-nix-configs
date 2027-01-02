@@ -102,7 +102,7 @@
       type = "uhttpd";
       name = "main";
       options = {
-        redirect_https = 1;
+        redirect_https = 0;
         home = "/www";
         rfc1918_filter = 1;
         max_requests = 3;
