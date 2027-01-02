@@ -206,11 +206,19 @@ for host in "${TARGET_HOSTS[@]}"; do
     fi
   done
 
+  PI_ONLY_UNITS=("rpi-boot-rollback-arm.service" "rpi-boot-confirm.timer" "rpi-watchdog-arm.timer" "network-watchdog.timer")
   if [[ "$host" != "kir-s26-ultra" && "$host" != "s26-ultra" && "$host" != "podroid" && "$host" != "kir-pixel9-pro" && "$host" != "pixel9-pro" ]]; then
-    PI_UNITS=("rpi-mqtt-monitor.service" "init-persist.service" "restic-backups-persist.timer")
+    PI_UNITS=("rpi-mqtt-monitor.service" "init-persist.service" "restic-backups-persist.timer" "${PI_ONLY_UNITS[@]}")
     for u in "${PI_UNITS[@]}"; do
       if [ ! -e "${toplevel}/etc/systemd/system/${u}" ]; then
         echo -e "    ${RED}ERROR: Pi unit '${u}' not found in ${host} systemd configuration!${NC}" >&2
+        exit 1
+      fi
+    done
+  else
+    for u in "${PI_ONLY_UNITS[@]}"; do
+      if [ -e "${toplevel}/etc/systemd/system/${u}" ]; then
+        echo -e "    ${RED}ERROR: Bare-metal Pi unit '${u}' unexpectedly present on container host ${host}!${NC}" >&2
         exit 1
       fi
     done

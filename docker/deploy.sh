@@ -543,14 +543,22 @@ echo -e "  Host build finished in ${BOLD}${BUILD_DURATION}s${NC}: $TOPLEVEL"
 
 # ------------------------------------------------------------------------------
 # SD Card Zero-Wear Protection: Remount target / and /boot/firmware RW
-# Set cleanup trap to ensure target is ALWAYS restored to Read-Only on exit/error
+# Set cleanup trap to ensure target is ALWAYS restored to Read-Only and watchdog
+# resumed on exit/error (unless intentionally left paused for a reboot).
 # ------------------------------------------------------------------------------
 TARGET_REMOUNTED_RW=false
+TARGET_WATCHDOG_PAUSED=false
+KEEP_WATCHDOG_PAUSED_FOR_REBOOT=false
+PREV_GEN=""
 cleanup() {
   local EXIT_CODE=$?
   if [ "$TARGET_REMOUNTED_RW" = "true" ]; then
     echo -e "\n${YELLOW}==> [Trap] Restoring ${TARGET_IP} partitions to Read-Only...${NC}"
     ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "sync; mount -o remount,ro /boot/firmware 2>/dev/null || true; mount -o remount,ro / 2>/dev/null || true" 2>/dev/null || true
+  fi
+  if [ "$TARGET_WATCHDOG_PAUSED" = "true" ] && [ "$KEEP_WATCHDOG_PAUSED_FOR_REBOOT" != "true" ]; then
+    echo -e "${YELLOW}==> [Trap] Restoring runtime hardware watchdog & dirty limits on ${TARGET_IP}...${NC}"
+    ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "rm -f /run/deploy-in-progress /run/systemd/system.conf.d/99-deploy-watchdog.conf && systemctl daemon-reload && sysctl -w vm.dirty_background_bytes=16777216 vm.dirty_bytes=33554432 >/dev/null 2>&1 || true" 2>/dev/null || true
   fi
   ssh $SSH_OPTS -O exit "${TARGET_USER}@${TARGET_IP}" 2>/dev/null || true
   exit $EXIT_CODE
@@ -573,8 +581,19 @@ echo -e "\n${GREEN}==> Step 4/5: Transferring closure deltas to ${TARGET_IP} via
 COPY_START=$(date +%s)
 
 if [ "${IS_CONTAINER:-false}" != "true" ]; then
-  # Throttle dirty page buffering on target so slow SD card I/O flushes in small increments without stalling the 14s watchdog
-  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "sysctl -w vm.dirty_background_bytes=16777216 vm.dirty_bytes=33554432 >/dev/null 2>&1 || true"
+  # Temporarily pause runtime hardware watchdog via RAM-only /run drop-in so heavy SD metadata writes
+  # (nix copy / switch / GC) cannot trigger a false-positive watchdog reset.
+  # /run/deploy-in-progress also prevents rpi-watchdog-arm.timer from re-arming mid-deploy.
+  echo -e "  Pausing runtime hardware watchdog & tightening SD dirty limits during deploy..."
+  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "touch /run/deploy-in-progress && mkdir -p /run/systemd/system.conf.d && printf '[Manager]\nRuntimeWatchdogSec=0\n' > /run/systemd/system.conf.d/99-deploy-watchdog.conf && systemctl daemon-reload && sysctl -w vm.dirty_background_bytes=4194304 vm.dirty_bytes=16777216 >/dev/null 2>&1 || true"
+  TARGET_WATCHDOG_PAUSED=true
+
+  if [ "$ACTION" = "boot" ]; then
+    PREV_GEN=$(ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "readlink /nix/var/nix/profiles/system 2>/dev/null | sed -n 's/^system-\\([0-9]*\\)-link$/\\1/p'" 2>/dev/null || true)
+    if [ -n "$PREV_GEN" ]; then
+      echo -e "  Recorded current generation for Level 1 boot rollback: ${BOLD}nixos-${PREV_GEN}-default${NC}"
+    fi
+  fi
 fi
 
 # Use nix copy over SSH (exports NIX_SSHOPTS so all discovered keys and options are used)
@@ -589,22 +608,65 @@ echo -e "  Transfer completed in ${BOLD}${COPY_DURATION}s${NC}."
 # ------------------------------------------------------------------------------
 echo -e "\n${GREEN}==> Step 5/5: Activating configuration (${ACTION}) on ${TARGET_IP}...${NC}"
 
-# Set the system profile generation only on mutating activation actions
-if [[ "$ACTION" == "switch" || "$ACTION" == "boot" ]]; then
-  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "nix-env -p /nix/var/nix/profiles/system --set $TOPLEVEL"
-fi
+if [ "${IS_CONTAINER:-false}" != "true" ] && [ "$ACTION" = "switch" ]; then
+  # Level 1 live-switch dead-man's switch: test first without touching extlinux.conf,
+  # verify fresh SSH + sshd + eth0 gateway reachability, then commit to boot profile.
+  echo -e "  Arming 180s dead-man's switch timer (rpi-switch-rollback.timer)..."
+  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "systemctl stop rpi-switch-rollback.timer 2>/dev/null || true; systemctl reset-failed rpi-switch-rollback.service rpi-switch-rollback.timer 2>/dev/null || true; systemd-run --unit=rpi-switch-rollback --on-active=180s --description='Auto-reboot if switch deploy loses connectivity' /run/current-system/sw/bin/systemctl reboot --no-block"
 
-# Run switch-to-configuration
-if [[ "$ACTION" != "dry-build" ]]; then
-  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "$TOPLEVEL/bin/switch-to-configuration $ACTION"
-  # Invalidate stale update cache so the next check immediately reports fresh generation status
+  echo -e "  Testing new configuration live before committing profile..."
+  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "$TOPLEVEL/bin/switch-to-configuration test"
+
+  echo -e "  Verifying fresh SSH, sshd, and eth0 gateway reachability..."
+  if ! ssh $SSH_OPTS -o ControlPath=none "${TARGET_USER}@${TARGET_IP}" '
+    set -euo pipefail
+    systemctl is-active --quiet sshd.service
+    gw=$(ip -4 route show default dev eth0 2>/dev/null | awk "{print \$3; exit}")
+    [ -n "$gw" ]
+    ping -c 2 -W 2 -I eth0 "$gw" >/dev/null
+  '; then
+    echo -e "${RED}Error: Post-test connectivity check failed! Leaving rpi-switch-rollback.timer armed (auto-reboot in <=180s).${NC}" >&2
+    exit 1
+  fi
+
+  echo -e "  ${GREEN}✓ Reachability verified! Cancelling dead-man's switch & committing boot generation...${NC}"
+  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "systemctl stop rpi-switch-rollback.timer 2>/dev/null || true; systemctl reset-failed rpi-switch-rollback.service rpi-switch-rollback.timer 2>/dev/null || true"
+  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "nix-env -p /nix/var/nix/profiles/system --set $TOPLEVEL && $TOPLEVEL/bin/switch-to-configuration boot"
   ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "rm -f /run/rpi-check-update.cache 2>/dev/null; rpi-check-update --json >/dev/null 2>&1 || true"
+else
+  # Set the system profile generation only on mutating activation actions
+  if [[ "$ACTION" == "switch" || "$ACTION" == "boot" ]]; then
+    ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "nix-env -p /nix/var/nix/profiles/system --set $TOPLEVEL"
+  fi
+
+  # Run switch-to-configuration
+  if [[ "$ACTION" != "dry-build" ]]; then
+    ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "$TOPLEVEL/bin/switch-to-configuration $ACTION"
+    # Invalidate stale update cache so the next check immediately reports fresh generation status
+    ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "rm -f /run/rpi-check-update.cache 2>/dev/null; rpi-check-update --json >/dev/null 2>&1 || true"
+  fi
+
+  # Level 1 boot rollback marker for bare-metal Pis
+  if [ "${IS_CONTAINER:-false}" != "true" ] && [ "$ACTION" = "boot" ]; then
+    NEW_GEN=$(ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "readlink /nix/var/nix/profiles/system 2>/dev/null | sed -n 's/^system-\\([0-9]*\\)-link$/\\1/p'" 2>/dev/null || true)
+    if [ -n "$PREV_GEN" ] && [ "$PREV_GEN" != "$NEW_GEN" ]; then
+      if ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "grep -q '^LABEL nixos-${PREV_GEN}-default\$' /boot/extlinux/extlinux.conf"; then
+        echo -e "  Writing Level 1 boot rollback marker -> ${BOLD}nixos-${PREV_GEN}-default${NC}"
+        ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "printf 'FALLBACK_LABEL=nixos-${PREV_GEN}-default\nTARGET_LABEL=nixos-default\nTARGET_SYSTEM=${TOPLEVEL}\n' > /boot/extlinux/.rollback-target && sync"
+      else
+        echo -e "  ${YELLOW}Warning: Previous generation label nixos-${PREV_GEN}-default not found in extlinux.conf; rollback marker not written.${NC}"
+      fi
+    fi
+    if [ "$REBOOT" = "true" ]; then
+      KEEP_WATCHDOG_PAUSED_FOR_REBOOT=true
+    fi
+  fi
 fi
 
 # Automated garbage collection: prune historical generations to keep only latest 3 while root is RW
 if [[ "$ACTION" == "switch" || "$ACTION" == "boot" ]]; then
   echo -e "\n${GREEN}==> Pruning historical generations (retaining latest 3) and collecting garbage...${NC}"
-  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "find /nix/var/nix/gcroots/auto -xtype l -delete 2>/dev/null || true; nix-env -p /nix/var/nix/profiles/system --delete-generations +3 2>/dev/null || true; nix-collect-garbage 2>&1 | tail -n 5 || true; docker image prune -f 2>/dev/null || true"
+  ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "find /nix/var/nix/gcroots/auto -xtype l -delete 2>/dev/null || true; nix-env -p /nix/var/nix/profiles/system --delete-generations +3 2>/dev/null || true; if command -v ionice >/dev/null 2>&1; then nice -n 19 ionice -c 3 nix-collect-garbage 2>&1 | tail -n 5 || true; else nice -n 19 nix-collect-garbage 2>&1 | tail -n 5 || true; fi; docker image prune -f 2>/dev/null || true"
 fi
 
 if [ "${IS_CONTAINER:-false}" != "true" ]; then
@@ -616,6 +678,15 @@ if [ "${IS_CONTAINER:-false}" != "true" ]; then
   ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "sync && mount -o remount,ro /boot/firmware 2>/dev/null || true; mount -o remount,ro / 2>/dev/null || true"
   TARGET_REMOUNTED_RW=false
   echo -e "  Root and firmware partitions restored to Read-Only."
+
+  # Re-arm runtime hardware watchdog and restore normal SD dirty limits unless rebooting
+  if [ "$TARGET_WATCHDOG_PAUSED" = "true" ] && [ "$KEEP_WATCHDOG_PAUSED_FOR_REBOOT" != "true" ]; then
+    echo -e "  Re-arming runtime hardware watchdog & restoring normal SD dirty limits..."
+    ssh $SSH_OPTS "${TARGET_USER}@${TARGET_IP}" "rm -f /run/deploy-in-progress /run/systemd/system.conf.d/99-deploy-watchdog.conf && systemctl daemon-reload && sysctl -w vm.dirty_background_bytes=16777216 vm.dirty_bytes=33554432 >/dev/null 2>&1 || true"
+    TARGET_WATCHDOG_PAUSED=false
+  elif [ "$KEEP_WATCHDOG_PAUSED_FOR_REBOOT" = "true" ]; then
+    echo -e "  Keeping runtime hardware watchdog disarmed through reboot (rpi-watchdog-arm.timer will arm it 5min after boot)."
+  fi
 fi
 
 TOTAL_DURATION=$(( $(date +%s) - START_TIME ))

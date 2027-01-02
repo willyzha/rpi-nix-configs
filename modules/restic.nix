@@ -73,7 +73,7 @@ in
       ];
     };
 
-    # Resource throttling & safeguards: prevent Restic from pinning CPU/RAM and starving the 14s watchdog
+    # Resource throttling & safeguards: prevent Restic from pinning CPU/RAM and starving the runtime watchdog
     systemd.services."restic-backups-persist" = {
       serviceConfig = {
         Nice = 19;

@@ -36,12 +36,289 @@
     ];
   };
 
-  # Hardware Watchdog & Auto-Reboot on Kernel Panic
-  # Note: Runtime watchdog pinging is relaxed on Pi 3B to prevent false-positive soft-resets
-  # which hang the BCM2837 bootloader (PMIC/LAN9514 not power-cycled).
-  systemd.settings.Manager = {
-    RebootWatchdogSec = "30s";
-    KExecWatchdogSec = "30s";
+  # Hardware Watchdog, Delayed Runtime Arming, Level 1 Auto-Rollback & Network Self-Heal
+  # (bare-metal Raspberry Pi hosts only).
+  # - Static RuntimeWatchdogSec="0" keeps the hardware watchdog disarmed during cold boot
+  #   and Docker startup (avoids BCM2837 soft-reset hangs under heavy boot I/O).
+  # - RebootWatchdogSec="3min" gives Docker services ample time to stop cleanly on reboot.
+  # - rpi-watchdog-arm.timer arms RuntimeWatchdogSec=90s 5min after boot (only when no
+  #   deploy or unconfirmed boot rollback is pending). Because bcm2835_wdt has max_timeout=0,
+  #   Linux watchdog_core pets the 15s hardware timer in kernel space: true kernel freezes
+  #   still reset in ~15s while userspace/SD I/O bursts get a 90s grace window.
+  systemd.settings.Manager = lib.mkIf (!config.boot.isContainer) {
+    RuntimeWatchdogSec = "0";
+    RebootWatchdogSec = "3min";
+    KExecWatchdogSec = "3min";
+  };
+
+  # Level 1 Rollback (Step 1): Early-boot flip-back.
+  # Runs right after local-fs.target (before Docker/network/services).
+  # If /boot/extlinux/.rollback-target exists and we are booting the unconfirmed
+  # target system, immediately flip DEFAULT in extlinux.conf back to FALLBACK_LABEL
+  # so any crash, kernel panic, or power-cycle automatically lands on the previous
+  # generation. If we already booted into a different generation (rolled back),
+  # clear the stale marker.
+  systemd.services.rpi-boot-rollback-arm = lib.mkIf (!config.boot.isContainer) {
+    description = "Arm Level 1 extlinux rollback fallback on unconfirmed boot";
+    wantedBy = [ "basic.target" ];
+    after = [ "local-fs.target" ];
+    before = [ "basic.target" "network.target" ];
+    unitConfig.DefaultDependencies = false;
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = pkgs.writeShellScript "rpi-boot-rollback-arm" ''
+        set -euo pipefail
+
+        MARKER="/boot/extlinux/.rollback-target"
+        EXTLINUX="/boot/extlinux/extlinux.conf"
+        MOUNT="${pkgs.util-linux}/bin/mount"
+        SYNC="${pkgs.coreutils}/bin/sync"
+        GREP="${pkgs.gnugrep}/bin/grep"
+        SED="${pkgs.gnused}/bin/sed"
+        CUT="${pkgs.coreutils}/bin/cut"
+        MV="${pkgs.coreutils}/bin/mv"
+        RM="${pkgs.coreutils}/bin/rm"
+        TOUCH="${pkgs.coreutils}/bin/touch"
+        HEAD="${pkgs.coreutils}/bin/head"
+        READLINK="${pkgs.coreutils}/bin/readlink"
+        MKTEMP="${pkgs.coreutils}/bin/mktemp"
+        CHMOD="${pkgs.coreutils}/bin/chmod"
+
+        [ -f "$MARKER" ] || exit 0
+        [ -f "$EXTLINUX" ] || exit 0
+
+        FALLBACK_LABEL=$("$GREP" -E '^FALLBACK_LABEL=' "$MARKER" | "$HEAD" -n 1 | "$CUT" -d= -f2- || true)
+        TARGET_SYSTEM=$("$GREP" -E '^TARGET_SYSTEM=' "$MARKER" | "$HEAD" -n 1 | "$CUT" -d= -f2- || true)
+        CURRENT_SYSTEM=$("$READLINK" -f /run/current-system || true)
+
+        restore_ro() {
+          "$SYNC" || true
+          "$MOUNT" -o remount,ro / 2>/dev/null || true
+        }
+
+        if [ -n "$TARGET_SYSTEM" ] && [ "$CURRENT_SYSTEM" = "$TARGET_SYSTEM" ]; then
+          if [ -n "$FALLBACK_LABEL" ] && "$GREP" -q "^LABEL ''${FALLBACK_LABEL}$" "$EXTLINUX"; then
+            trap restore_ro EXIT
+            "$MOUNT" -o remount,rw /
+            tmp=$("$MKTEMP" /boot/extlinux/.extlinux.conf.XXXXXX)
+            "$SED" "s|^DEFAULT .*|DEFAULT ''${FALLBACK_LABEL}|" "$EXTLINUX" > "$tmp"
+            "$CHMOD" 644 "$tmp"
+            "$MV" "$tmp" "$EXTLINUX"
+            "$SYNC"
+            "$TOUCH" /run/boot-rollback-pending
+            echo "rpi-boot-rollback-arm: unconfirmed boot ($CURRENT_SYSTEM); flipped DEFAULT to ''${FALLBACK_LABEL} awaiting rpi-boot-confirm"
+          else
+            echo "rpi-boot-rollback-arm: WARNING fallback label '$FALLBACK_LABEL' not found in $EXTLINUX; skipping flip" >&2
+          fi
+        else
+          trap restore_ro EXIT
+          "$MOUNT" -o remount,rw /
+          "$RM" -f "$MARKER"
+          "$SYNC"
+          echo "rpi-boot-rollback-arm: booted non-target system ($CURRENT_SYSTEM != $TARGET_SYSTEM); rollback completed, cleared $MARKER"
+        fi
+      '';
+    };
+  };
+
+  # Level 1 Rollback (Step 2): Delayed anti-lockout boot confirmation.
+  # Fires 4min after boot. Verifies sshd, tailscaled, and eth0 gateway reachability
+  # (3 attempts, 15s apart). On success commits DEFAULT back to TARGET_LABEL and clears
+  # the marker; on failure triggers a clean reboot which lands on FALLBACK_LABEL.
+  systemd.services.rpi-boot-confirm = lib.mkIf (!config.boot.isContainer) {
+    description = "Verify boot reachability and commit or roll back extlinux DEFAULT";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = pkgs.writeShellScript "rpi-boot-confirm" ''
+        set -euo pipefail
+
+        MARKER="/boot/extlinux/.rollback-target"
+        PENDING="/run/boot-rollback-pending"
+        EXTLINUX="/boot/extlinux/extlinux.conf"
+        MOUNT="${pkgs.util-linux}/bin/mount"
+        SYNC="${pkgs.coreutils}/bin/sync"
+        GREP="${pkgs.gnugrep}/bin/grep"
+        SED="${pkgs.gnused}/bin/sed"
+        CUT="${pkgs.coreutils}/bin/cut"
+        MV="${pkgs.coreutils}/bin/mv"
+        RM="${pkgs.coreutils}/bin/rm"
+        HEAD="${pkgs.coreutils}/bin/head"
+        SLEEP="${pkgs.coreutils}/bin/sleep"
+        MKTEMP="${pkgs.coreutils}/bin/mktemp"
+        CHMOD="${pkgs.coreutils}/bin/chmod"
+        SYSTEMCTL="${pkgs.systemd}/bin/systemctl"
+        IP="${pkgs.iproute2}/bin/ip"
+        AWK="${pkgs.gawk}/bin/awk"
+        PING="${pkgs.iputils}/bin/ping"
+
+        [ -f "$PENDING" ] || exit 0
+        [ -f "$MARKER" ] || exit 0
+        [ -f "$EXTLINUX" ] || exit 0
+
+        TARGET_LABEL=$("$GREP" -E '^TARGET_LABEL=' "$MARKER" | "$HEAD" -n 1 | "$CUT" -d= -f2- || true)
+        [ -n "$TARGET_LABEL" ] || TARGET_LABEL="nixos-default"
+
+        check_health() {
+          local errs=()
+          if ! "$SYSTEMCTL" is-active --quiet sshd.service; then
+            errs+=("sshd.service inactive")
+          fi
+          if ! "$SYSTEMCTL" is-active --quiet tailscaled.service; then
+            errs+=("tailscaled.service inactive")
+          fi
+          local gw
+          gw=$("$IP" -4 route show default dev eth0 2>/dev/null | "$AWK" '{print $3; exit}' || true)
+          if [ -z "$gw" ]; then
+            errs+=("no default IPv4 route on eth0")
+          elif ! "$PING" -c 2 -W 2 -I eth0 "$gw" >/dev/null 2>&1; then
+            errs+=("gateway $gw unreachable on eth0")
+          fi
+          if [ ''${#errs[@]} -eq 0 ]; then
+            return 0
+          fi
+          LAST_ERRORS="''${errs[*]}"
+          return 1
+        }
+
+        LAST_ERRORS=""
+        for attempt in 1 2 3; do
+          if check_health; then
+            restore_ro() {
+              "$SYNC" || true
+              "$MOUNT" -o remount,ro / 2>/dev/null || true
+            }
+            trap restore_ro EXIT
+            "$MOUNT" -o remount,rw /
+            tmp=$("$MKTEMP" /boot/extlinux/.extlinux.conf.XXXXXX)
+            "$SED" "s|^DEFAULT .*|DEFAULT ''${TARGET_LABEL}|" "$EXTLINUX" > "$tmp"
+            "$CHMOD" 644 "$tmp"
+            "$MV" "$tmp" "$EXTLINUX"
+            "$RM" -f "$MARKER"
+            "$SYNC"
+            "$RM" -f "$PENDING"
+            echo "rpi-boot-confirm: health checks passed on attempt $attempt; committed DEFAULT ''${TARGET_LABEL}"
+            exit 0
+          fi
+          echo "rpi-boot-confirm: attempt $attempt/3 failed: $LAST_ERRORS" >&2
+          [ "$attempt" -lt 3 ] && "$SLEEP" 15
+        done
+
+        echo "rpi-boot-confirm: boot verification FAILED ($LAST_ERRORS); rebooting to previous generation" >&2
+        exec "$SYSTEMCTL" reboot --no-block
+      '';
+    };
+  };
+
+  systemd.timers.rpi-boot-confirm = lib.mkIf (!config.boot.isContainer) {
+    description = "Timer for delayed Level 1 boot confirmation";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "4min";
+      AccuracySec = "5s";
+      Persistent = false;
+    };
+  };
+
+  # Delayed post-boot arming of the 90s runtime hardware watchdog via RAM-only /run drop-in.
+  # Guarantees zero watchdog resets during cold boot, Docker startup, active deploys, or
+  # unconfirmed boot rollbacks.
+  systemd.services.rpi-watchdog-arm = lib.mkIf (!config.boot.isContainer) {
+    description = "Arm 90s runtime hardware watchdog after boot settles";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = pkgs.writeShellScript "rpi-watchdog-arm" ''
+        set -euo pipefail
+
+        if [ -f /run/deploy-in-progress ]; then
+          echo "rpi-watchdog-arm: /run/deploy-in-progress present; skipping arm"
+          exit 0
+        fi
+        if [ -f /run/boot-rollback-pending ]; then
+          echo "rpi-watchdog-arm: /run/boot-rollback-pending present; skipping arm"
+          exit 0
+        fi
+
+        ${pkgs.coreutils}/bin/mkdir -p /run/systemd/system.conf.d
+        printf '[Manager]\nRuntimeWatchdogSec=90s\n' > /run/systemd/system.conf.d/50-runtime-watchdog.conf
+        ${pkgs.systemd}/bin/systemctl daemon-reload
+        echo "rpi-watchdog-arm: armed RuntimeWatchdogSec=90s"
+      '';
+    };
+  };
+
+  systemd.timers.rpi-watchdog-arm = lib.mkIf (!config.boot.isContainer) {
+    description = "Timer to arm runtime hardware watchdog 5min after boot";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "5min";
+      AccuracySec = "5s";
+      Persistent = false;
+    };
+  };
+
+  # Recover from Pi 3B LAN9514/smsc95xx Ethernet-only lockups where the kernel stays alive
+  # (and keeps pinging /dev/watchdog0) while eth0 stops passing traffic.
+  # Escalation: 90s (3 fails) -> bounce eth0 + restart dhcpcd; 180s (6 fails) -> reboot.
+  systemd.services.network-watchdog = lib.mkIf (!config.boot.isContainer) {
+    description = "Gateway Reachability & Ethernet Self-Heal Watchdog";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = pkgs.writeShellScript "network-watchdog" ''
+        set -euo pipefail
+
+        FAIL_FILE="/run/network-watchdog-fails"
+        GW_FILE="/run/network-watchdog-gw"
+        SOFT_RECOVER_AT=3
+        REBOOT_AT=6
+
+        gw=$(${pkgs.iproute2}/bin/ip -4 route show default dev eth0 2>/dev/null | ${pkgs.gawk}/bin/awk '{print $3; exit}' || true)
+        if [[ -n "$gw" ]]; then
+          echo "$gw" > "$GW_FILE"
+        elif [[ -f "$GW_FILE" ]]; then
+          gw=$(cat "$GW_FILE" 2>/dev/null || true)
+        fi
+
+        if [[ -n "$gw" ]] && ${pkgs.iputils}/bin/ping -c 2 -W 2 -I eth0 "$gw" >/dev/null 2>&1; then
+          prev=$(cat "$FAIL_FILE" 2>/dev/null || echo 0)
+          if [[ "$prev" =~ ^[0-9]+$ ]] && (( prev > 0 )); then
+            echo "network-watchdog: gateway $gw reachable again after $prev failed check(s); counter reset"
+          fi
+          echo 0 > "$FAIL_FILE"
+          exit 0
+        fi
+
+        fails=$(cat "$FAIL_FILE" 2>/dev/null || echo 0)
+        [[ "$fails" =~ ^[0-9]+$ ]] || fails=0
+        fails=$((fails + 1))
+        echo "$fails" > "$FAIL_FILE"
+
+        echo "network-watchdog: gateway ''${gw:-none} unreachable on eth0 (failure $fails/$REBOOT_AT)"
+
+        if (( fails == SOFT_RECOVER_AT )); then
+          echo "network-watchdog: attempting soft recovery (bounce eth0 + restart dhcpcd)"
+          ${pkgs.iproute2}/bin/ip link set eth0 down 2>/dev/null || true
+          sleep 2
+          ${pkgs.iproute2}/bin/ip link set eth0 up 2>/dev/null || true
+          ${pkgs.systemd}/bin/systemctl restart dhcpcd.service 2>/dev/null || true
+        elif (( fails >= REBOOT_AT )); then
+          echo "network-watchdog: eth0 unreachable for $fails consecutive checks; rebooting to recover"
+          rm -f "$FAIL_FILE"
+          exec ${pkgs.systemd}/bin/systemctl reboot --no-block
+        fi
+      '';
+    };
+  };
+
+  systemd.timers.network-watchdog = lib.mkIf (!config.boot.isContainer) {
+    description = "Periodic Gateway Reachability Watchdog Timer";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "5min";
+      OnUnitActiveSec = "30s";
+      AccuracySec = "5s";
+      Persistent = false;
+    };
   };
 
   zramSwap = {
