@@ -31,6 +31,21 @@
   }
   {
     type = "wifi-iface";
+    name = "private_radio0";
+    options = {
+      device = "radio0";
+      network = "lan";
+      mode = "ap";
+      ssid = "Raichu-Private";
+      encryption = "sae-mixed";
+      ieee80211w = 1;
+      key = "@WIFI_KEY_PRIVATE@";
+      bss_transition = 1;
+      ieee80211k = 1;
+    };
+  }
+  {
+    type = "wifi-iface";
     name = "iot_radio0";
     options = {
       device = "radio0";
@@ -67,6 +82,21 @@
       ssid = "Pikachu";
       encryption = "psk2";
       key = "@WIFI_KEY_MAIN@";
+      bss_transition = 1;
+      ieee80211k = 1;
+    };
+  }
+  {
+    type = "wifi-iface";
+    name = "private_radio1";
+    options = {
+      device = "radio1";
+      network = "lan";
+      mode = "ap";
+      ssid = "Raichu-Private";
+      encryption = "sae-mixed";
+      ieee80211w = 1;
+      key = "@WIFI_KEY_PRIVATE@";
       bss_transition = 1;
       ieee80211k = 1;
     };

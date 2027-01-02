@@ -204,8 +204,12 @@ do_pull_secrets() {
   remote_ssh '
     set -eu
     k_main=$(uci -q get wireless.default_radio0.key || uci -q get wireless.default_radio1.key || true)
+    k_private=$(uci -q get wireless.private_radio0.key || uci -q get wireless.private_radio1.key || true)
     k_iot=$(uci -q get wireless.iot_radio0.key || true)
     printf "KV\tWIFI_KEY_MAIN\t%s\n" "$k_main"
+    if [ -n "$k_private" ]; then
+      printf "KV\tWIFI_KEY_PRIVATE\t%s\n" "$k_private"
+    fi
     if [ -n "$k_iot" ]; then
       printf "KV\tWIFI_KEY_IOT\t%s\n" "$k_iot"
     fi
@@ -255,6 +259,11 @@ for raw in sys.stdin.read().splitlines():
     elif kind == "KV":
         lines.append(f"{key}={val}")
         seen.add(key)
+
+if "WIFI_KEY_PRIVATE" not in seen and "WIFI_KEY_PRIVATE" in existing:
+    existing_private = existing["WIFI_KEY_PRIVATE"]
+    lines.insert(1 if len(lines) >= 1 else len(lines), f"WIFI_KEY_PRIVATE={existing_private}")
+    seen.add("WIFI_KEY_PRIVATE")
 
 if "WIFI_KEY_IOT" not in seen and "WIFI_KEY_IOT" in existing:
     existing_iot = existing["WIFI_KEY_IOT"]
